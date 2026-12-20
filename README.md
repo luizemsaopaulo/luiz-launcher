@@ -1,19 +1,15 @@
-﻿# Luiz Launcher
+# Luiz Launcher 1.5
 
-Launcher Android leve para TV Box, sem anuncios, rastreamento ou permissao de internet.
+Launcher Android leve para TV Box, com navegação por controle remoto.
 
-## Download direto
+[Baixar última versão (APK)](https://github.com/luizemsaopaulo/luiz-launcher/releases/latest/download/LuizLauncher.apk)
 
-[Baixar ultima versao (APK)](https://github.com/luizemsaopaulo/luiz-launcher/releases/latest/download/LuizLauncher.apk)
+- Favoritos persistentes, com UniTV e YouTube fixos de fábrica.
+- Central de Atualizações em Todos os apps: download manual da Launcher e do UniTV por links estáveis.
+- Nenhuma consulta automática de atualizações, nem serviço permanente para downloads.
+- Verificação do APK antes da instalação e orientação inicial para permissão de fontes desconhecidas.
+- Limpador de cache/dados e proteção opcional de firmware validado (requerem root e autorização).
 
-## Recursos
-- Tela inicial horizontal com favoritos fixos.
-- Navegacao por controle remoto.
-- Limpeza de cache ou dados, com root e confirmacao para redefinicao.
-- Protecao opcional na inicializacao somente para o firmware Allwinner auditado.
-- Android 5.0+ (API 21); testado no Android 7 da TV Box dolphin-fvd-p1.
+Android 5.0+ (API 21). Instale por cima da versão anterior para preservar favoritos e configurações. Consulte [ATUALIZACOES-1.5.md](ATUALIZACOES-1.5.md) e [LEIA-ME.md](LEIA-ME.md).
 
-## Cuidados
-Limpar dados pode apagar logins e configuracoes. A protecao exige root; nenhum bloqueio automatico ocorre em firmware nao validado. A instalacao manual nao modifica o firmware. Confira LEIA-ME.md para compilar.
-
-APK assinado para atualizacoes compativeis. Chaves privadas nao fazem parte do repositorio.
+A chave privada de assinatura não faz parte deste repositório.

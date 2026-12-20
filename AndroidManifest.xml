@@ -1,15 +1,27 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.luiz.launcher" android:versionCode="4" android:versionName="1.3">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.luiz.launcher" android:versionCode="7" android:versionName="1.5">
  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="32"/>
+ <!-- 1.4: internet usada somente quando o usuário pede o download do UniTV -->
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <!-- 1.4: instalar o UniTV pelo instalador nativo (Android 8+ pede a autorização do usuário) -->
+ <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
  <queries>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
+  <package android:name="com.global.unitviptv"/>
+  <package android:name="com.google.android.youtube.tv"/>
+  <package android:name="com.google.android.youtube"/>
+  <package android:name="com.amazon.firetv.youtube"/>
+  <package android:name="com.android.vending"/>
+  <package android:name="com.amazon.venezia"/>
  </queries>
  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
  <uses-feature android:name="android.software.leanback" android:required="false"/>
- <application android:label="Luiz Launcher" android:icon="@drawable/logo" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:banner="@drawable/banner">
+ <application android:label="Luiz Launcher" android:icon="@drawable/logo" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:banner="@drawable/banner" android:usesCleartextTraffic="false">
   <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden" >
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
   </activity>
+  <!-- Só é acionado pelo instalador do Android ao terminar; não roda em segundo plano -->
+  <receiver android:name=".MainActivity$InstallReceiver" android:exported="false"/>
  </application>
 </manifest>

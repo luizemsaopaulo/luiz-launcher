@@ -8,6 +8,7 @@ $sdk="$env:LOCALAPPDATA\Android\Sdk"
 $bt="$sdk\build-tools\35.0.0"
 $jar="$sdk\platforms\android-35\android.jar"
 $build=Join-Path $PSScriptRoot 'build'
+Remove-Item -Recurse -Force $build -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$build\classes","$build\dex" | Out-Null
 function Check { if($LASTEXITCODE -ne 0){throw "Falha de compilacao ($LASTEXITCODE)"} }
 & "$bt\aapt2.exe" compile --dir res -o "$build\res.zip"; Check
@@ -21,8 +22,9 @@ Pop-Location
 & "$bt\zipalign.exe" -f 4 "$build\base.apk" "$build\aligned.apk"; Check
 $key="$env:USERPROFILE\.android\debug.keystore"
 if(!(Test-Path $key)){throw 'Chave debug nao encontrada'}
-$out=Join-Path $env:USERPROFILE 'Desktop\Luiz Launcher 1.3.apk'
+$out=Join-Path $env:USERPROFILE 'Desktop\Luiz Launcher 1.5\Luiz Launcher 1.5.apk'
+New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
 & "$bt\apksigner.bat" sign --ks $key --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out $out "$build\aligned.apk"; Check
-& "$bt\apksigner.bat" verify --verbose $out; Check
+& "$bt\apksigner.bat" verify --verbose --print-certs $out; Check
 & "$bt\aapt.exe" dump badging $out | Select-String 'package:|sdkVersion|targetSdkVersion|application-label|uses-permission|launchable-activity'
 Get-Item $out | Select-Object FullName,Length

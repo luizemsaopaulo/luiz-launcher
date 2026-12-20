@@ -8,10 +8,16 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.*;
+import android.app.PendingIntent;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.*;
 import org.json.JSONArray;
 
@@ -24,6 +30,22 @@ public class MainActivity extends Activity {
     private LinearLayout root, content;
     private String restoreKey=null;
     private int columns=4;
+    // Favoritos de fábrica (1.4): sempre presentes, mesmo sem o app instalado.
+    static final String FAV_UNITV="factory:unitv", FAV_YOUTUBE="factory:youtube";
+    static final String UNITV_PKG="com.global.unitviptv";
+    static final String LAUNCHER_PKG="br.luiz.launcher", UPDATE_KEY="internal:updates";
+    static final String LAUNCHER_URL="https://github.com/luizemsaopaulo/luiz-launcher/releases/latest/download/LuizLauncher.apk";
+    // Link permanente do GitHub Releases: sempre aponta para o UniTV.apk da release mais recente.
+    static final String UNITV_URL="https://github.com/luizemsaopaulo/unitv-para-tv/releases/latest/download/UniTV.apk";
+    // SHA-256 do certificado que assina o UniTV oficial (igual nas versões 4.19.1 e 4.22.0).
+    static final String UNITV_CERT="0fd3d98319e7dc05830accaedcc9e2af8f3b89234a21a4d4e5ff5e04fecbb2a7";
+    static final String[] YOUTUBE_PKGS={"com.google.android.youtube.tv","com.amazon.firetv.youtube","com.google.android.youtube"};
+    static final String ACTION_INSTALL_STATUS="br.luiz.launcher.INSTALL_STATUS";
+    private volatile boolean downloadCancel=false;
+    private volatile HttpURLConnection downloadConn;
+    private boolean installing=false;
+    private File pendingApk=null;
+    private boolean leftForPermission=false;
     static class App {
         String key, label; ResolveInfo info;
         App(String k,String l,ResolveInfo i){key=k;label=l;info=i;}
@@ -33,15 +55,37 @@ public class MainActivity extends Activity {
         prefs=getSharedPreferences("launcher",MODE_PRIVATE);
         try { JSONArray a=new JSONArray(prefs.getString("favorites","[]")); for(int i=0;i<a.length();i++) favorites.add(a.getString(i)); } catch(Exception ignored){}
         refreshApps();
-        if(!prefs.getBoolean("initialized",false)){
-            for(App a:apps) if(a.key.startsWith("com.global.unitviptv/") || a.key.startsWith("com.google.android.youtube.tv/")) favorites.add(a.key);
-            save(); prefs.edit().putBoolean("initialized",true).apply();
-        }
+        normalizeFactoryFavorites();
+        prefs.edit().putBoolean("initialized",true).apply();
+        deleteTree(new File(getCacheDir(),"unitv")); // restos de um download interrompido
+        deleteTree(new File(getCacheDir(),"launcher_update"));
         ready=true;
         render();
+        handleInstallResult(getIntent());
     }
-    @Override protected void onResume(){super.onResume(); if(ready){rememberFocus(); refreshApps(); render(); startupProtection();}}
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i); all=false; refreshApps(); render();}
+    /** Troca UniTV/YouTube já fixados pelo favorito de fábrica na mesma posição, remove duplicatas e garante os dois. */
+    private void normalizeFactoryFavorites(){
+        ArrayList<String> next=normalizeFactory(favorites);
+        if(!next.equals(favorites)){favorites.clear();favorites.addAll(next);save();}
+    }
+    static ArrayList<String> normalizeFactory(List<String> current){
+        ArrayList<String> next=new ArrayList<>();
+        for(String k:current){if(k==null)continue;String f=factoryKeyFor(k);String v=f!=null?f:k;if(!next.contains(v))next.add(v);}
+        if(!next.contains(FAV_UNITV))next.add(0,FAV_UNITV);
+        if(!next.contains(FAV_YOUTUBE))next.add(next.indexOf(FAV_UNITV)+1,FAV_YOUTUBE);
+        return next;
+    }
+    static String factoryKeyFor(String key){
+        if(key==null)return null;
+        if(key.equals(FAV_UNITV)||key.equals(FAV_YOUTUBE))return key;
+        String p=key.split("/",2)[0];
+        if(p.equals(UNITV_PKG))return FAV_UNITV;
+        for(String y:YOUTUBE_PKGS)if(p.equals(y))return FAV_YOUTUBE;
+        return null;
+    }
+    private boolean isFavorite(String key){String f=factoryKeyFor(key);return favorites.contains(f!=null?f:key);}
+    @Override protected void onResume(){super.onResume(); if(ready){rememberFocus(); refreshApps(); render(); resumeAfterPermission(); if(!installing&&!showInstallIntro())startupProtection();}}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i); if(i!=null&&i.hasExtra("install_status")){refreshApps();render();handleInstallResult(i);return;} all=false; refreshApps(); render();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c); rememberFocus(); render();}
     @Override public void onBackPressed(){if(all){all=false; restoreKey="all";render();} else if(!isHomeDefault()) super.onBackPressed();}
     private boolean isHomeDefault(){
@@ -68,6 +112,7 @@ public class MainActivity extends Activity {
         // If an app's entry activity changes after an update, retain its favorite by package.
         for(int n=0;n<favorites.size();n++){
             String key=favorites.get(n);
+            if(key.startsWith("factory:"))continue;
             if(find(key)==null){
                 String p=key.split("/",2)[0];
                 for(App a:apps)if(a.key.startsWith(p+"/")){favorites.set(n,a.key);break;}
@@ -100,17 +145,17 @@ public class MainActivity extends Activity {
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         int width=getResources().getConfiguration().screenWidthDp;
         columns=Math.max(3,Math.min(5,(width-48)/185));
-        ArrayList<App> visible=new ArrayList<>();
-        if(all){ visible.addAll(apps); }else{
+        ArrayList<String> visible=new ArrayList<>();
+        if(all){ visible.add(UPDATE_KEY); for(App a:apps)visible.add(a.key); }else{
             TextView section=text("Meus favoritos",22,ACCENT,true); content.addView(section);
             TextView hint=text("Fixe os apps que usa sempre. Segure OK para editar.",16,MUTED,false);content.addView(hint);
-            for(String key:favorites){App a=find(key);if(a!=null)visible.add(a);}
+            for(String key:favorites){if(key.startsWith("factory:")||find(key)!=null)visible.add(key);}
         }
         int count=visible.size()+(all?0:2);
         LinearLayout row=null;
         for(int i=0;i<count;i++){
             if(i%columns==0){row=horizontal();row.setGravity(Gravity.TOP);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(12);content.addView(row,rp);}
-            View v=i<visible.size()?tile(visible.get(i)):(i==visible.size()?addTile():cleanTile());
+            View v=i<visible.size()?keyTile(visible.get(i)):(i==visible.size()?addTile():cleanTile());
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(142),1);lp.rightMargin=dp(9);row.addView(v,lp);
             if(i==count-1){for(int j=(i%columns)+1;j<columns;j++){View empty=new View(this);row.addView(empty,new LinearLayout.LayoutParams(0,dp(1),1));}}
         }
@@ -123,17 +168,101 @@ public class MainActivity extends Activity {
     private View firstTile(){for(int i=0;i<content.getChildCount();i++){View v=content.getChildAt(i);if(v instanceof LinearLayout && ((LinearLayout)v).getChildCount()>0)return ((LinearLayout)v).getChildAt(0);}return null;}
     private TextView button(String label,String key,final Runnable act){TextView v=text(label,16,WHITE,true);v.setGravity(Gravity.CENTER);v.setBackground(selector());v.setFocusable(true);v.setClickable(true);v.setTag(key);v.setOnClickListener(new View.OnClickListener(){public void onClick(View x){act.run();}});return v;}
     private LinearLayout tileBase(String key){LinearLayout v=vertical();v.setGravity(Gravity.CENTER);v.setPadding(dp(8),dp(8),dp(8),dp(8));v.setBackground(selector());v.setFocusable(true);v.setClickable(true);v.setTag(key);return v;}
+    private View keyTile(String key){
+        if(UPDATE_KEY.equals(key))return updateTile();
+        if(FAV_UNITV.equals(key))return factoryTile(FAV_UNITV,"UniTV",drawableRes("unitv"));
+        if(FAV_YOUTUBE.equals(key)){
+            Drawable icon=null;App y=installedYoutube();
+            if(y!=null)try{icon=y.info.loadIcon(getPackageManager());}catch(Exception ignored){}
+            return factoryTile(FAV_YOUTUBE,"YouTube",icon!=null?icon:drawableRes("youtube"));
+        }
+        return tile(find(key));
+    }
+    private View updateTile(){
+        LinearLayout box=tileBase(UPDATE_KEY);
+        TextView icon=text("↓",45,ACCENT,true);icon.setGravity(Gravity.CENTER);
+        box.addView(icon,new LinearLayout.LayoutParams(-1,dp(64)));
+        TextView label=text("Atualizações",18,WHITE,true);label.setGravity(Gravity.CENTER);box.addView(label);
+        box.setContentDescription("Central de atualizações manuais");
+        box.setOnClickListener(new View.OnClickListener(){public void onClick(View v){restoreKey=UPDATE_KEY;updateMenu();}});
+        return box;
+    }
+    private void updateMenu(){
+        new AlertDialog.Builder(this).setTitle("Central de atualizações")
+            .setItems(new String[]{"Baixar Launcher Luiz","Baixar UniTV","Permissão de instalação"},new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){
+                if(n==2){askInstallPermission(false);return;}
+                if(installing){Toast.makeText(MainActivity.this,"Já existe um download ou instalação em andamento.",Toast.LENGTH_SHORT).show();return;}
+                final boolean launcher=n==0;
+                new AlertDialog.Builder(MainActivity.this).setTitle(launcher?"Atualizar Launcher Luiz":"Atualizar UniTV")
+                    .setMessage("Baixar a versão mais recente pelo GitHub e conferir o arquivo antes da instalação? Nenhum download ocorre automaticamente.")
+                    .setPositiveButton("Baixar e instalar",new DialogInterface.OnClickListener(){public void onClick(DialogInterface a,int b){startDownload(launcher);}})
+                    .setNegativeButton("Cancelar",null).show();
+            }}).setNegativeButton("Voltar",null).show();
+    }
+    private boolean canInstallUnknown(){
+        try{
+            if(Build.VERSION.SDK_INT>=26)return getPackageManager().canRequestPackageInstalls();
+            return Settings.Secure.getInt(getContentResolver(),Settings.Secure.INSTALL_NON_MARKET_APPS,0)==1;
+        }catch(Exception e){return false;}
+    }
+    private boolean showInstallIntro(){
+        if(prefs.getBoolean("install_intro_seen",false))return false;
+        if(canInstallUnknown()){prefs.edit().putBoolean("install_intro_seen",true).apply();return false;}
+        askInstallPermission(true);return true;
+    }
+    private void askInstallPermission(final boolean first){
+        if(first)prefs.edit().putBoolean("install_intro_seen",true).apply();
+        if(canInstallUnknown()){showMessage("Permissão concedida","O Android permite instalar aplicativos pela Launcher Luiz.");return;}
+        final String explanation=Build.VERSION.SDK_INT>=26?
+            "Ative Permitir desta fonte para o Luiz Launcher e volte. Essa autorização é necessária para instalar os APKs baixados por você.":
+            "Ative Fontes desconhecidas em Segurança e volte. Nesta versão do Android a autorização é geral; habilite somente se concordar.";
+        new AlertDialog.Builder(this).setTitle("Permitir instalação de atualizações")
+            .setMessage(explanation+" A Launcher não pesquisará nem baixará atualizações sozinha.")
+            .setPositiveButton("Abrir configuração",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){
+                Intent i=Build.VERSION.SDK_INT>=26?new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())):new Intent(Settings.ACTION_SECURITY_SETTINGS);
+                if(!startSafely(i)&&!startSafely(new Intent(Settings.ACTION_SETTINGS)))showMessage("Configuração indisponível",explanation);
+            }})
+            .setNegativeButton("Agora não",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){if(first)startupProtection();}})
+            .setOnCancelListener(new DialogInterface.OnCancelListener(){public void onCancel(DialogInterface d){if(first)startupProtection();}}).show();
+    }
+    private Drawable drawableRes(String name){
+        try{int id=getResources().getIdentifier(name,"drawable",getPackageName());if(id!=0)return getResources().getDrawable(id);}catch(Exception ignored){}
+        return getResources().getDrawable(android.R.drawable.sym_def_app_icon);
+    }
+    /** YouTube a partir da lista de apps já carregada (sem consulta extra ao sistema). */
+    private App installedYoutube(){for(String y:YOUTUBE_PKGS)for(App a:apps)if(a.key.startsWith(y+"/"))return a;return null;}
+    private View factoryTile(final String key,String label,Drawable icon){
+        LinearLayout box=tileBase(key); ImageView img=new ImageView(this);img.setImageDrawable(icon);
+        img.setScaleType(ImageView.ScaleType.FIT_CENTER);box.addView(img,new LinearLayout.LayoutParams(dp(64),dp(64)));
+        TextView t=text(label,18,WHITE,true);t.setGravity(Gravity.CENTER);t.setMaxLines(2);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);box.addView(t,lp);
+        box.setContentDescription(label+", favorito de fábrica");
+        box.setOnClickListener(new View.OnClickListener(){public void onClick(View v){restoreKey=key;if(FAV_UNITV.equals(key))openUnitv();else openYoutube();}});
+        box.setOnLongClickListener(new View.OnLongClickListener(){public boolean onLongClick(View v){factoryMenu(key);return true;}});
+        box.setOnKeyListener(new View.OnKeyListener(){public boolean onKey(View v,int k,KeyEvent e){if(k==KeyEvent.KEYCODE_MENU && e.getAction()==KeyEvent.ACTION_UP){factoryMenu(key);return true;}return false;}});
+        return box;
+    }
+    private void factoryMenu(final String key){
+        final String name=FAV_UNITV.equals(key)?"UniTV":"YouTube";
+        new AlertDialog.Builder(this).setTitle(name+" • favorito de fábrica").setItems(new String[]{"Abrir","Mover para esquerda","Mover para direita"},new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){
+            if(n==0){if(FAV_UNITV.equals(key))openUnitv();else openYoutube();return;}
+            int i=favorites.indexOf(key);
+            if(n==1&&i>0)Collections.swap(favorites,i,i-1);
+            else if(n==2&&i>=0&&i<favorites.size()-1)Collections.swap(favorites,i,i+1);
+            save();restoreKey=all?restoreKey:key;render();
+        }}).setNegativeButton("Cancelar",null).show();
+    }
     private View tile(final App a){
         LinearLayout box=tileBase(a.key); ImageView img=new ImageView(this);
         try{img.setImageDrawable(a.info.loadIcon(getPackageManager()));}catch(Exception ignored){img.setImageResource(android.R.drawable.sym_def_app_icon);}
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);box.addView(img,new LinearLayout.LayoutParams(dp(64),dp(64)));
-        TextView label=text(a.label+(all && favorites.contains(a.key)?"  *":""),18,WHITE,true);label.setGravity(Gravity.CENTER);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);box.addView(label,lp);
-        box.setContentDescription(a.label+(favorites.contains(a.key)?", favorito":""));
+        TextView label=text(a.label+(all && isFavorite(a.key)?"  *":""),18,WHITE,true);label.setGravity(Gravity.CENTER);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);box.addView(label,lp);
+        box.setContentDescription(a.label+(isFavorite(a.key)?", favorito":""));
         box.setOnClickListener(new View.OnClickListener(){public void onClick(View v){restoreKey=a.key;open(a);}});
-        box.setOnLongClickListener(new View.OnLongClickListener(){public boolean onLongClick(View v){appMenu(a);return true;}});
-        box.setOnKeyListener(new View.OnKeyListener(){public boolean onKey(View v,int k,KeyEvent e){if(k==KeyEvent.KEYCODE_MENU && e.getAction()==KeyEvent.ACTION_UP){appMenu(a);return true;}return false;}});
+        box.setOnLongClickListener(new View.OnLongClickListener(){public boolean onLongClick(View v){menuFor(a);return true;}});
+        box.setOnKeyListener(new View.OnKeyListener(){public boolean onKey(View v,int k,KeyEvent e){if(k==KeyEvent.KEYCODE_MENU && e.getAction()==KeyEvent.ACTION_UP){menuFor(a);return true;}return false;}});
         return box;
     }
+    private void menuFor(App a){String f=factoryKeyFor(a.key);if(f!=null)factoryMenu(f);else appMenu(a);}
     private View addTile(){LinearLayout box=tileBase("add");TextView plus=text("+",42,ACCENT,true);plus.setGravity(Gravity.CENTER);box.addView(plus,new LinearLayout.LayoutParams(-1,dp(52)));TextView l=text("Adicionar favorito",16,WHITE,true);l.setGravity(Gravity.CENTER);box.addView(l);box.setOnClickListener(new View.OnClickListener(){public void onClick(View v){chooseFavorite();}});return box;}
     private View cleanTile(){
         LinearLayout box=tileBase("clean");
@@ -309,7 +438,7 @@ public class MainActivity extends Activity {
     private String formatSpace(long kb){return kb<1024?kb+" KB":String.format(java.util.Locale.getDefault(),"%.2f MB",kb/1024.0);}
     private void open(App a){try{Intent i=new Intent(Intent.ACTION_MAIN);i.setComponent(ComponentName.unflattenFromString(a.key));i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);}catch(Exception e){Toast.makeText(this,"Não foi possivel abrir "+a.label,Toast.LENGTH_SHORT).show();}}
     private void chooseFavorite(){
-        final ArrayList<App> candidates=new ArrayList<>();for(App a:apps)if(!favorites.contains(a.key))candidates.add(a);
+        final ArrayList<App> candidates=new ArrayList<>();for(App a:apps)if(!isFavorite(a.key))candidates.add(a);
         if(candidates.isEmpty()){Toast.makeText(this,"Todos os aplicativos já estão fixados.",Toast.LENGTH_SHORT).show();return;}
         String[] labels=new String[candidates.size()];for(int j=0;j<labels.length;j++)labels[j]=candidates.get(j).label;
         new AlertDialog.Builder(this).setTitle("Adicionar favorito").setItems(labels,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){App a=candidates.get(n);favorites.add(a.key);save();all=false;restoreKey=a.key;render();}}).setNegativeButton("Cancelar",null).show();
@@ -416,9 +545,345 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Configurações").setItems(labels,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){
             if(n==5){protectionMenu();return;}
             if(n==4){cleanHistory();return;}
-            if(n==3){new AlertDialog.Builder(MainActivity.this).setTitle("Luiz Launcher 1.3").setMessage("Launcher nativo, sem anúncios, sem rastreamento e sem permissão de internet. Favoritos salvos somente neste aparelho.").setPositiveButton("OK",null).show();return;}
+            if(n==3){new AlertDialog.Builder(MainActivity.this).setTitle("Luiz Launcher 1.5").setMessage("Launcher nativo, sem anúncios e sem rastreamento. Atualizações manuais na seção Todos os apps. Usa a internet somente quando você pede um download. Favoritos salvos somente neste aparelho.").setPositiveButton("OK",null).show();return;}
             String action=n==0?Settings.ACTION_HOME_SETTINGS:n==1?Settings.ACTION_WIFI_SETTINGS:Settings.ACTION_SETTINGS;
             try{startActivity(new Intent(action));}catch(Exception e){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception ignored){Toast.makeText(MainActivity.this,"Configuracao indisponível neste aparelho.",Toast.LENGTH_SHORT).show();}}
         }}).setNegativeButton("Voltar",null).show();
+    }
+
+    // ======================= 1.4: UniTV, YouTube, download e instalação =======================
+    private Intent launchIntentFor(String pkg){
+        PackageManager pm=getPackageManager();Intent i=null;
+        boolean tv=pm.hasSystemFeature("android.software.leanback");
+        try{if(tv)i=pm.getLeanbackLaunchIntentForPackage(pkg);}catch(Exception ignored){}
+        if(i==null)try{i=pm.getLaunchIntentForPackage(pkg);}catch(Exception ignored){}
+        if(i==null&&!tv)try{i=pm.getLeanbackLaunchIntentForPackage(pkg);}catch(Exception ignored){}
+        if(i!=null)i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return i;
+    }
+    private boolean startSafely(Intent i){if(i==null)return false;try{startActivity(i);return true;}catch(Exception e){return false;}}
+    /** Verifica a instalação só no clique: abre se existir, senão oferece o download. */
+    private void openUnitv(){
+        if(startSafely(launchIntentFor(UNITV_PKG)))return;
+        if(installing){Toast.makeText(this,"O UniTV já está sendo baixado ou instalado.",Toast.LENGTH_SHORT).show();return;}
+        new AlertDialog.Builder(this).setTitle("UniTV não está instalado")
+            .setMessage("Deseja baixar e instalar a versão mais recente do UniTV? O arquivo vem do GitHub do projeto unitv-para-tv e é conferido antes da instalação.")
+            .setPositiveButton("Baixar e instalar",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){startUnitvDownload();}})
+            .setNegativeButton("Cancelar",null).show();
+    }
+    private void openYoutube(){
+        PackageManager pm=getPackageManager();
+        String[] order=pm.hasSystemFeature("android.software.leanback")?YOUTUBE_PKGS:new String[]{"com.google.android.youtube","com.google.android.youtube.tv","com.amazon.firetv.youtube"};
+        for(String p:order)if(startSafely(launchIntentFor(p)))return;
+        final boolean tv=pm.hasSystemFeature("android.software.leanback");
+        final boolean amazon=pm.hasSystemFeature("amazon.hardware.fire_tv");
+        String store=amazon?"a Amazon Appstore":"a Google Play Store";
+        String app=amazon?"YouTube (Fire TV)":tv?"YouTube for Android TV":"YouTube";
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("YouTube não está instalado")
+            .setMessage("Instale o app \""+app+"\" pela loja oficial do aparelho ("+store+"). Se o aparelho não tiver loja oficial, use a loja indicada pelo fabricante da TV Box. Por segurança, o Luiz Launcher não baixa o YouTube de outras fontes.")
+            .setNegativeButton("OK",null);
+        final Intent market=amazon?new Intent(Intent.ACTION_VIEW,Uri.parse("amzn://apps/android?p=com.amazon.firetv.youtube"))
+            :new Intent(Intent.ACTION_VIEW,Uri.parse("market://details?id="+(tv?"com.google.android.youtube.tv":"com.google.android.youtube"))).setPackage("com.android.vending");
+        market.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if(market.resolveActivity(pm)!=null)b.setPositiveButton("Abrir a loja",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){if(!startSafely(market))Toast.makeText(MainActivity.this,"Não foi possível abrir a loja.",Toast.LENGTH_SHORT).show();}});
+        b.show();
+    }
+    static void deleteTree(File f){if(f==null||!f.exists())return;File[] c=f.listFiles();if(c!=null)for(File x:c)deleteTree(x);f.delete();}
+    private static boolean allowedHost(String host){
+        if(host==null)return false;host=host.toLowerCase(Locale.US);
+        return host.equals("github.com")||host.endsWith(".githubusercontent.com");
+    }
+    private void startUnitvDownload(){startDownload(false);}
+    private void startDownload(final boolean launcher){
+        if(installing)return;installing=true;downloadCancel=false;
+        final String name=launcher?"Launcher Luiz":"UniTV", asset=launcher?"LuizLauncher.apk":"UniTV.apk";
+        final File dir=new File(getCacheDir(),launcher?"launcher_update":"unitv");deleteTree(dir);dir.mkdirs();
+        final File part=new File(dir,asset+".part"),apk=new File(dir,asset);
+        final android.app.ProgressDialog dlg=new android.app.ProgressDialog(this);
+        dlg.setTitle("Baixando "+name);dlg.setMessage("Conectando ao GitHub…");
+        dlg.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);dlg.setIndeterminate(true);dlg.setProgressNumberFormat(null);
+        dlg.setCancelable(true);dlg.setCanceledOnTouchOutside(false);
+        dlg.setButton(DialogInterface.BUTTON_NEGATIVE,"Cancelar",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){cancelDownload();}});
+        dlg.setOnCancelListener(new DialogInterface.OnCancelListener(){public void onCancel(DialogInterface d){cancelDownload();}});
+        dlg.show();
+        new Thread(new Runnable(){public void run(){
+            String error=null;
+            try{
+                fetch(launcher?LAUNCHER_URL:UNITV_URL,part,new Fetch(){
+                    public boolean canceled(){return downloadCancel;}
+                    public void connection(HttpURLConnection c){downloadConn=c;}
+                    public void progress(long done,long total){postProgress(dlg,done,total);}
+                    public long freeSpace(){return dir.getUsableSpace();}
+                });
+            }catch(FetchError e){if(!downloadCancel)error=e.getMessage();}
+            finally{downloadConn=null;}
+            if(error==null&&!downloadCancel){
+                if(!part.renameTo(apk))error="Não foi possível salvar o arquivo baixado.";
+                else{runOnUiThread(new Runnable(){public void run(){if(!isFinishing()){dlg.setIndeterminate(true);dlg.setMessage("Conferindo o arquivo…");}}});error=launcher?verifyLauncherApk(apk):verifyUnitvApk(apk);}
+            }
+            final String err=error;final boolean canceled=downloadCancel;
+            runOnUiThread(new Runnable(){public void run(){
+                try{dlg.dismiss();}catch(Exception ignored){}
+                if(canceled||err!=null){deleteTree(dir);installing=false;}
+                if(isFinishing())return;
+                if(canceled){Toast.makeText(MainActivity.this,"Download cancelado.",Toast.LENGTH_SHORT).show();return;}
+                if(err!=null){showMessage("Download / atualização de "+name,err);return;}
+                if(launcher)installWithAndroid(apk);else chooseInstallMethod(apk);
+            }});
+        }}).start();
+    }
+    interface Fetch{boolean canceled();void connection(HttpURLConnection c);void progress(long done,long total);long freeSpace();}
+    static class FetchError extends Exception{FetchError(String m){super(m);}}
+    /** Baixa por HTTPS direto para o arquivo (sem guardar o APK na RAM), seguindo só redirecionamentos do GitHub. Java puro, testável fora do Android. */
+    static long fetch(String address,File part,Fetch cb) throws FetchError{
+        HttpURLConnection c=null;InputStream in=null;FileOutputStream out=null;
+        try{
+            URL url=new URL(address);int code=0;
+            for(int hop=0;;hop++){
+                if(!"https".equals(url.getProtocol())||!allowedHost(url.getHost()))throw new FetchError("O download foi redirecionado para um endereço que não é do GitHub e foi bloqueado.");
+                c=(HttpURLConnection)url.openConnection();cb.connection(c);
+                c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setUseCaches(false);
+                c.setRequestProperty("User-Agent","LuizLauncher/1.5 (Android)");c.setRequestProperty("Accept-Encoding","identity");
+                if(cb.canceled())return -1;
+                code=c.getResponseCode();
+                if(code>=300&&code<400){
+                    String loc=c.getHeaderField("Location");c.disconnect();
+                    if(loc==null||hop>=5)throw new FetchError("O GitHub respondeu de forma inesperada. Tente novamente mais tarde.");
+                    url=new URL(url,loc);continue;
+                }
+                break;
+            }
+            if(code==404)throw new FetchError("O APK não foi encontrado no GitHub. O link pode estar temporariamente indisponível. Tente novamente mais tarde.");
+            if(code!=200)throw new FetchError("O GitHub respondeu com o código "+code+". Tente novamente mais tarde.");
+            long total=-1;try{total=Long.parseLong(c.getHeaderField("Content-Length"));}catch(Exception ignored){}
+            if(total>0&&cb.freeSpace()<total*2+(10L<<20))throw new FetchError("Espaço insuficiente no aparelho para baixar e instalar o aplicativo.");
+            in=c.getInputStream();out=new FileOutputStream(part);
+            byte[] buf=new byte[16384];long done=0,lastUi=0;int r;
+            while(!cb.canceled()&&(r=in.read(buf))!=-1){
+                out.write(buf,0,r);done+=r;
+                long now=System.nanoTime()/1000000L;
+                if(now-lastUi>300){lastUi=now;cb.progress(done,total);}
+            }
+            if(cb.canceled())return -1;
+            out.getFD().sync();cb.progress(done,total);
+            if(total>0&&done!=total)throw new FetchError("O download foi interrompido antes de terminar ("+mb(done)+" de "+mb(total)+"). Verifique a internet e tente novamente.");
+            if(done<1024)throw new FetchError("O arquivo recebido está vazio ou incompleto.");
+            return done;
+        }catch(FetchError e){throw e;}
+        catch(java.net.UnknownHostException e){throw new FetchError("Sem conexão com a internet. Verifique o Wi-Fi ou o cabo de rede e tente novamente.");}
+        catch(java.net.ConnectException e){throw new FetchError("Não foi possível conectar ao GitHub. Verifique a internet e tente novamente.");}
+        catch(java.net.SocketTimeoutException e){throw new FetchError("A conexão ficou lenta demais e o download foi interrompido. Tente novamente.");}
+        catch(javax.net.ssl.SSLException e){throw new FetchError("Não foi possível criar uma conexão segura (HTTPS). Confira se a data e a hora do aparelho estão corretas.");}
+        catch(Exception e){throw new FetchError(cb.canceled()?"cancelado":"O download foi interrompido. Verifique a internet e tente novamente.");}
+        finally{
+            try{if(out!=null)out.close();}catch(Exception ignored){}
+            try{if(in!=null)in.close();}catch(Exception ignored){}
+            if(c!=null)c.disconnect();
+        }
+    }
+    private void cancelDownload(){downloadCancel=true;final HttpURLConnection c=downloadConn;if(c!=null)new Thread(new Runnable(){public void run(){try{c.disconnect();}catch(Exception ignored){}}}).start();}
+    private static String mb(long b){return String.format(Locale.getDefault(),"%.1f MB",b/1048576.0);}
+    private void postProgress(final android.app.ProgressDialog dlg,final long done,final long total){
+        runOnUiThread(new Runnable(){public void run(){
+            if(isFinishing()||!dlg.isShowing())return;
+            if(total>0){dlg.setIndeterminate(false);dlg.setMax(1000);dlg.setProgress((int)(done*1000/total));dlg.setMessage(mb(done)+" de "+mb(total));}
+            else dlg.setMessage(mb(done)+" baixados");
+        }});
+    }
+    private void showMessage(String title,String msg){new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("OK",null).show();}
+    static String sha256(byte[] data){
+        try{byte[] h=java.security.MessageDigest.getInstance("SHA-256").digest(data);StringBuilder sb=new StringBuilder();for(byte x:h)sb.append(String.format(Locale.US,"%02x",x&0xff));return sb.toString();}catch(Exception e){return "";}
+    }
+    /** Confere pacote, assinatura, versão mínima do Android e processador. Retorna null se estiver tudo certo. */
+    private String verifyUnitvApk(File f){
+        try{
+            PackageManager pm=getPackageManager();
+            int flags=PackageManager.GET_SIGNATURES;if(Build.VERSION.SDK_INT>=28)flags|=0x08000000; // GET_SIGNING_CERTIFICATES
+            PackageInfo pi=pm.getPackageArchiveInfo(f.getAbsolutePath(),flags);
+            if(pi==null)return "O arquivo baixado está corrompido ou não é um aplicativo Android válido. Nada foi instalado.";
+            if(!UNITV_PKG.equals(pi.packageName))return "O arquivo baixado não é o UniTV esperado. Nada foi instalado.";
+            ArrayList<Signature> sigs=new ArrayList<>();
+            if(Build.VERSION.SDK_INT>=28&&pi.signingInfo!=null){
+                Signature[] a=pi.signingInfo.hasMultipleSigners()?pi.signingInfo.getApkContentsSigners():pi.signingInfo.getSigningCertificateHistory();
+                if(a!=null)sigs.addAll(Arrays.asList(a));
+            }
+            if(sigs.isEmpty()&&pi.signatures!=null)sigs.addAll(Arrays.asList(pi.signatures));
+            boolean ok=false;for(Signature s:sigs)if(UNITV_CERT.equals(sha256(s.toByteArray())))ok=true;
+            if(!ok)return "A assinatura digital do arquivo não confere com a do UniTV oficial. Por segurança, nada foi instalado.";
+            if(Build.VERSION.SDK_INT>=24&&pi.applicationInfo!=null&&pi.applicationInfo.minSdkVersion>Build.VERSION.SDK_INT)
+                return "Esta versão do UniTV exige uma versão mais nova do Android do que a deste aparelho.";
+            return abiProblem(f,Build.SUPPORTED_ABIS);
+        }catch(Exception e){return "Não foi possível conferir o arquivo baixado. Nada foi instalado.";}
+    }
+    private static boolean isLauncherApk(File apk){return "LuizLauncher.apk".equals(apk.getName());}
+    private static String installName(File apk){return isLauncherApk(apk)?"Launcher Luiz":"UniTV";}
+    /** Compara os assinantes atuais com os da própria instalação, sem confiar em uma chave fornecida pelo download. */
+    private static Set<String> signerHashes(PackageInfo pi){
+        Set<String> hashes=new HashSet<>();
+        Signature[] signers=null;
+        if(Build.VERSION.SDK_INT>=28&&pi.signingInfo!=null)signers=pi.signingInfo.getApkContentsSigners();
+        if(signers==null||signers.length==0)signers=pi.signatures;
+        if(signers!=null)for(Signature sig:signers){String h=sha256(sig.toByteArray());if(!h.isEmpty())hashes.add(h);}
+        return hashes;
+    }
+    static boolean isNewerVersion(int installed,int downloaded){return downloaded>installed;}
+    private String verifyLauncherApk(File apk){
+        try{
+            PackageManager pm=getPackageManager();
+            int flags=PackageManager.GET_SIGNATURES;
+            if(Build.VERSION.SDK_INT>=28)flags|=PackageManager.GET_SIGNING_CERTIFICATES;
+            PackageInfo candidate=pm.getPackageArchiveInfo(apk.getAbsolutePath(),flags);
+            PackageInfo current=pm.getPackageInfo(getPackageName(),flags);
+            if(candidate==null||!LAUNCHER_PKG.equals(candidate.packageName))return "O arquivo não é um APK válido da Launcher Luiz.";
+            Set<String> expected=signerHashes(current);
+            if(expected.isEmpty()||!expected.equals(signerHashes(candidate)))return "A assinatura do APK não corresponde à instalação atual. Nada foi instalado.";
+            if(!isNewerVersion(current.versionCode,candidate.versionCode))return "A versão baixada não é mais recente que a instalada. Nenhuma alteração foi feita.";
+            if(Build.VERSION.SDK_INT>=24&&candidate.applicationInfo!=null&&candidate.applicationInfo.minSdkVersion>Build.VERSION.SDK_INT)return "A atualização exige uma versão mais recente do Android.";
+            return abiProblem(apk,Build.SUPPORTED_ABIS);
+        }catch(Exception e){return "Não foi possível conferir a atualização da Launcher. Nada foi instalado.";}
+    }
+    static String abiProblem(File f,String[] supported) throws IOException{
+        TreeSet<String> abis=new TreeSet<>();
+        java.util.zip.ZipFile z=new java.util.zip.ZipFile(f);
+        try{Enumeration<? extends java.util.zip.ZipEntry> e=z.entries();while(e.hasMoreElements()){String n=e.nextElement().getName();if(n.startsWith("lib/")){String[] parts=n.split("/");if(parts.length>=3)abis.add(parts[1]);}}}finally{z.close();}
+        if(abis.isEmpty())return null;
+        for(String a:supported)if(abis.contains(a))return null;
+        return "Esta versão do aplicativo não é compatível com o processador deste aparelho ("+(supported.length>0?supported[0]:"?")+"). Ela suporta: "+abis+".";
+    }
+    private static final String[] SU_PATHS={"/system/xbin/su","/system/bin/su","/sbin/su","/su/bin/su","/system/sbin/su","/vendor/bin/su","/debug_ramdisk/su","/system/su"};
+    /** Só verifica se existe o binário su; a autorização é pedida pelo gerenciador de root no momento da instalação. */
+    private static boolean suAvailable(){
+        for(String p:SU_PATHS)if(new File(p).exists())return true;
+        String path=System.getenv("PATH");
+        if(path!=null)for(String d:path.split(":"))if(d.length()>0&&new File(d,"su").exists())return true;
+        return false;
+    }
+    private void chooseInstallMethod(final File apk){
+        if(!suAvailable()){installWithAndroid(apk);return;}
+        new AlertDialog.Builder(this).setTitle("Como instalar o UniTV?").setCancelable(false)
+            .setItems(new String[]{"Instalar direto com root (pede autorização)","Usar o instalador do Android"},new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){if(n==0)installWithRoot(apk);else installWithAndroid(apk);}})
+            .setNegativeButton("Cancelar",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){finishInstall(apk);}}).show();
+    }
+    private void finishInstall(File apk){deleteTree(apk.getParentFile());installing=false;pendingApk=null;}
+    private void installWithRoot(final File apk){
+        final android.app.ProgressDialog dlg=new android.app.ProgressDialog(this);
+        dlg.setMessage("Aguardando a autorização root e instalando o UniTV…");dlg.setCancelable(false);dlg.show();
+        new Thread(new Runnable(){public void run(){
+            String path=apk.getAbsolutePath();
+            final boolean safe=path.matches("[A-Za-z0-9_./-]+");
+            final RootResult r=safe?runRoot("if [ \"$(id -u)\" != 0 ]; then exit 1; fi; echo LUIZ_ROOT_OK; t=/data/local/tmp/luiz_unitv_$$.apk; rm -f \"$t\"; if cat '"+path+"' > \"$t\" && chmod 644 \"$t\"; then out=$(pm install -r \"$t\" 2>&1); rc=$?; else out=COPY_FAILED; rc=9; fi; rm -f \"$t\"; echo \"$out\"; echo LUIZ_RC:$rc",180000):new RootResult();
+            runOnUiThread(new Runnable(){public void run(){
+                try{dlg.dismiss();}catch(Exception ignored){}
+                if(isFinishing())return;
+                boolean root=r.output.contains("LUIZ_ROOT_OK");
+                if(root&&r.output.matches("(?s).*(^|\\n)Success\\s.*")){finishInstall(apk);installedDialog();return;}
+                if(!root){
+                    Toast.makeText(MainActivity.this,"Root indisponível ou não autorizado. Abrindo o instalador do Android…",Toast.LENGTH_LONG).show();
+                    installWithAndroid(apk);return;
+                }
+                String reason=null;for(String line:r.output.split("\\r?\\n"))if(line.contains("INSTALL_FAILED")||line.contains("Failure"))reason=line.trim();
+                new AlertDialog.Builder(MainActivity.this).setTitle("A instalação com root falhou").setCancelable(false)
+                    .setMessage("O sistema recusou a instalação direta"+(reason!=null?":\n"+reason:".")+"\n\nDeseja tentar com o instalador do Android?")
+                    .setPositiveButton("Tentar com o instalador",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){installWithAndroid(apk);}})
+                    .setNegativeButton("Cancelar",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){finishInstall(apk);}}).show();
+            }});
+        }}).start();
+    }
+    private void installWithAndroid(final File apk){
+        if(!canInstallUnknown()){
+            final String name=installName(apk);pendingApk=apk;leftForPermission=false;
+            final String explanation=Build.VERSION.SDK_INT>=26?
+                "Ative Permitir desta fonte para o Luiz Launcher e volte.":
+                "Ative Fontes desconhecidas em Segurança e volte.";
+            new AlertDialog.Builder(this).setTitle("Permissão necessária").setCancelable(false)
+                .setMessage("Para instalar "+name+", "+explanation)
+                .setPositiveButton("Abrir configuração",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){
+                    Intent i=Build.VERSION.SDK_INT>=26?new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())):new Intent(Settings.ACTION_SECURITY_SETTINGS);
+                    if(!startSafely(i)&&!startSafely(new Intent(Settings.ACTION_SETTINGS))){
+                        finishInstall(apk);showMessage("Configuração indisponível",explanation);
+                    }
+                }})
+                .setNegativeButton("Cancelar",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){finishInstall(apk);}}).show();
+            return;
+        }
+        commitSession(apk);
+    }
+    @Override protected void onPause(){super.onPause();if(pendingApk!=null)leftForPermission=true;}
+    private void resumeAfterPermission(){
+        if(pendingApk==null||!leftForPermission)return;
+        File apk=pendingApk;pendingApk=null;leftForPermission=false;
+        if(canInstallUnknown())commitSession(apk);
+        else{finishInstall(apk);showMessage("Permissão não concedida","Sem essa permissão o Android não deixa o Luiz Launcher instalar o aplicativo. Tente novamente pela Central de atualizações.");}
+    }
+    /** Instalador nativo (PackageInstaller): o Android mostra a própria confirmação ao usuário. */
+    private void commitSession(final File apk){
+        final android.app.ProgressDialog dlg=new android.app.ProgressDialog(this);
+        dlg.setMessage("Preparando a instalação…");dlg.setCancelable(false);dlg.show();
+        new Thread(new Runnable(){public void run(){
+            String error=null;PackageInstaller.Session session=null;
+            try{
+                PackageInstaller pi=getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(isLauncherApk(apk)?LAUNCHER_PKG:UNITV_PKG);params.setSize(apk.length());
+                int id=pi.createSession(params);session=pi.openSession(id);
+                OutputStream o=session.openWrite(apk.getName(),0,apk.length());InputStream i=new FileInputStream(apk);
+                try{byte[] buf=new byte[65536];int r;while((r=i.read(buf))!=-1)o.write(buf,0,r);session.fsync(o);}finally{i.close();o.close();}
+                Intent cb=new Intent(MainActivity.this,InstallReceiver.class).setAction(ACTION_INSTALL_STATUS).putExtra("install_package",isLauncherApk(apk)?LAUNCHER_PKG:UNITV_PKG);
+                int f=PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?0x02000000:0); // FLAG_MUTABLE: o sistema preenche o status
+                PendingIntent pend=PendingIntent.getBroadcast(MainActivity.this,id,cb,f);
+                session.commit(pend.getIntentSender());session.close();session=null;
+            }catch(Exception e){
+                error="O Android não aceitou iniciar a instalação. Verifique o espaço livre e tente novamente.";
+                if(session!=null)try{session.abandon();}catch(Exception ignored){}
+            }
+            final String err=error;
+            runOnUiThread(new Runnable(){public void run(){
+                try{dlg.dismiss();}catch(Exception ignored){}
+                deleteTree(apk.getParentFile()); // o Android já copiou o APK para a sessão
+                installing=false; // daqui em diante a confirmação é do próprio Android
+                if(err!=null&&!isFinishing())showMessage("Não foi possível instalar "+installName(apk),err);
+            }});
+        }}).start();
+    }
+    private void installedDialog(){
+        new AlertDialog.Builder(this).setTitle("UniTV instalado").setMessage("O UniTV foi instalado com sucesso.")
+            .setPositiveButton("Abrir UniTV",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){if(!startSafely(launchIntentFor(UNITV_PKG)))Toast.makeText(MainActivity.this,"Não foi possível abrir o UniTV.",Toast.LENGTH_SHORT).show();}})
+            .setNegativeButton("Agora não",null).show();
+    }
+    private void handleInstallResult(Intent i){
+        if(i==null||!i.hasExtra("install_status"))return;
+        int st=i.getIntExtra("install_status",PackageInstaller.STATUS_FAILURE);
+        String detail=i.getStringExtra("install_message");
+        i.removeExtra("install_status");installing=false;
+        final boolean launcher=LAUNCHER_PKG.equals(i.getStringExtra("install_package"));
+        final String name=launcher?"Launcher Luiz":"UniTV";
+        if(st==PackageInstaller.STATUS_SUCCESS){if(launcher)showMessage("Launcher atualizada","A atualização foi instalada. Seus favoritos e configurações foram preservados.");else installedDialog();return;}
+        String msg;
+        switch(st){
+            case PackageInstaller.STATUS_FAILURE_ABORTED: Toast.makeText(this,"Instalação de "+name+" cancelada.",Toast.LENGTH_SHORT).show();return;
+            case PackageInstaller.STATUS_FAILURE_BLOCKED: msg="O Android bloqueou a instalação. Verifique se a instalação de apps desconhecidos está permitida para o Luiz Launcher.";break;
+            case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE: msg="Esta versão do aplicativo não é compatível com este aparelho.";break;
+            case PackageInstaller.STATUS_FAILURE_STORAGE: msg="Não há espaço suficiente para instalar o aplicativo.";break;
+            case PackageInstaller.STATUS_FAILURE_INVALID: msg="O APK foi recusado pelo Android por ser inválido.";break;
+            case PackageInstaller.STATUS_FAILURE_CONFLICT: msg="O Android encontrou um conflito com outra versão já presente no aparelho.";break;
+            default: msg="A instalação não foi concluída.";
+        }
+        if(detail!=null&&detail.length()>0&&detail.length()<300)msg+="\n\nDetalhe do sistema: "+detail;
+        showMessage("Não foi possível instalar "+name,msg);
+    }
+    /** Recebe o resultado do instalador do Android. Só é acionado pelo próprio sistema, sem rodar em segundo plano. */
+    public static class InstallReceiver extends BroadcastReceiver{
+        @Override public void onReceive(Context c,Intent i){
+            if(i==null||!ACTION_INSTALL_STATUS.equals(i.getAction()))return;
+            int st=i.getIntExtra(PackageInstaller.EXTRA_STATUS,PackageInstaller.STATUS_FAILURE);
+            if(st==PackageInstaller.STATUS_PENDING_USER_ACTION){
+                Intent confirm=i.getParcelableExtra(Intent.EXTRA_INTENT);
+                if(confirm!=null){confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);try{c.startActivity(confirm);return;}catch(Exception ignored){}}
+                st=PackageInstaller.STATUS_FAILURE_BLOCKED;
+            }
+            Intent m=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("install_status",st).putExtra("install_package",i.getStringExtra("install_package")).putExtra("install_message",i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+            try{c.startActivity(m);}catch(Exception ignored){}
+        }
     }
 }
