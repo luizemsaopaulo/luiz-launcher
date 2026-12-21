@@ -1,4 +1,8 @@
-# Luiz Launcher 1.5
+# Luiz Launcher 1.7
+
+**1.6:** opção manual de integração ao sistema (somente no firmware RK322x validado, após checagem de root, partição e confirmação explícita). Instalação comum continua funcionando sem root. Não remove a launcher original. Consulte [ATUALIZACOES-1.6.md](ATUALIZACOES-1.6.md).
+
+**1.7:** Catalogo remoto de aplicativos adicionais em [apps.json](apps.json). Veja [CATALOGO-APPS.md](CATALOGO-APPS.md). Os dois aplicativos originais continuam fixos. A lista e consultada somente ao abrir a central.
 
 Launcher Android leve para TV Box, com navegação por controle remoto.
 

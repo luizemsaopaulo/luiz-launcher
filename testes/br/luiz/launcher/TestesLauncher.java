@@ -19,6 +19,13 @@ public class TestesLauncher {
         public long freeSpace(){ return free; }
     }
     public static void main(String[] a) throws Exception {
+        check("catalogo: release propria permitida",MainActivity.validCatalogUrl("https://github.com/luizemsaopaulo/teste/releases/latest/download/App.apk"),"");
+        check("catalogo: release versionada permitida",MainActivity.validCatalogUrl("https://github.com/luizemsaopaulo/teste/releases/download/v1.0/App.apk"),"");
+        check("catalogo: host externo recusado",!MainActivity.validCatalogUrl("https://example.com/App.apk"),"");
+        check("catalogo: outra conta recusada",!MainActivity.validCatalogUrl("https://github.com/outro/teste/releases/latest/download/App.apk"),"");
+        check("catalogo: HTTP recusado",!MainActivity.validCatalogUrl("http://github.com/luizemsaopaulo/teste/releases/latest/download/App.apk"),"");
+        check("catalogo: URL com query recusada",!MainActivity.validCatalogUrl("https://github.com/luizemsaopaulo/teste/releases/latest/download/App.apk?x=1"),"");
+
         File tmp=new File(a.length>0?a[0]:System.getProperty("java.io.tmpdir"),"ll14-testes"); tmp.mkdirs();
 
         // --- Favoritos de fábrica ---

@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
         normalizeFactoryFavorites();
         prefs.edit().putBoolean("initialized",true).apply();
         deleteTree(new File(getCacheDir(),"unitv")); // restos de um download interrompido
-        deleteTree(new File(getCacheDir(),"launcher_update"));
+        deleteTree(new File(getCacheDir(),"launcher_update"));deleteTree(new File(getCacheDir(),"catalog_update"));
         ready=true;
         render();
         handleInstallResult(getIntent());
@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
         return null;
     }
     private boolean isFavorite(String key){String f=factoryKeyFor(key);return favorites.contains(f!=null?f:key);}
-    @Override protected void onResume(){super.onResume(); if(ready){rememberFocus(); refreshApps(); render(); resumeAfterPermission(); if(!installing&&!showInstallIntro())startupProtection();}}
+    @Override protected void onResume(){super.onResume(); if(ready){rememberFocus(); refreshApps(); render(); resumeAfterPermission(); if(!installing&&!showInstallIntro()){startupProtection();maybeIntegrationIntro();}}}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i); if(i!=null&&i.hasExtra("install_status")){refreshApps();render();handleInstallResult(i);return;} all=false; refreshApps(); render();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c); rememberFocus(); render();}
     @Override public void onBackPressed(){if(all){all=false; restoreKey="all";render();} else if(!isHomeDefault()) super.onBackPressed();}
@@ -187,18 +187,93 @@ public class MainActivity extends Activity {
         box.setOnClickListener(new View.OnClickListener(){public void onClick(View v){restoreKey=UPDATE_KEY;updateMenu();}});
         return box;
     }
-    private void updateMenu(){
-        new AlertDialog.Builder(this).setTitle("Central de atualizações")
-            .setItems(new String[]{"Baixar Launcher Luiz","Baixar UniTV","Permissão de instalação"},new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){
-                if(n==2){askInstallPermission(false);return;}
-                if(installing){Toast.makeText(MainActivity.this,"Já existe um download ou instalação em andamento.",Toast.LENGTH_SHORT).show();return;}
-                final boolean launcher=n==0;
-                new AlertDialog.Builder(MainActivity.this).setTitle(launcher?"Atualizar Launcher Luiz":"Atualizar UniTV")
-                    .setMessage("Baixar a versão mais recente pelo GitHub e conferir o arquivo antes da instalação? Nenhum download ocorre automaticamente.")
-                    .setPositiveButton("Baixar e instalar",new DialogInterface.OnClickListener(){public void onClick(DialogInterface a,int b){startDownload(launcher);}})
-                    .setNegativeButton("Cancelar",null).show();
-            }}).setNegativeButton("Voltar",null).show();
+    static final String CATALOG_URL="https://raw.githubusercontent.com/luizemsaopaulo/luiz-launcher/main/apps.json";
+    static class CatalogApp {
+        final String name,pkg,url,cert;
+        CatalogApp(String n,String p,String u,String c){name=n;pkg=p;url=u;cert=c;}
     }
+    static boolean validCatalogUrl(String url){
+        return url.matches("https://github\\.com/luizemsaopaulo/[A-Za-z0-9_.-]+/releases/(latest/download|download/[A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+\\.apk");
+    }
+    static ArrayList<CatalogApp> parseCatalog(String raw) throws Exception{
+        JSONArray entries=new org.json.JSONObject(raw).getJSONArray("apps");
+        if(entries.length()>60)throw new IOException("Catalogo muito grande");
+        ArrayList<CatalogApp> result=new ArrayList<>();
+        Set<String> seen=new HashSet<>();
+        seen.add(LAUNCHER_PKG);seen.add(UNITV_PKG);
+        for(int n=0;n<entries.length();n++){
+            org.json.JSONObject o=entries.getJSONObject(n);
+            if(!o.optBoolean("enabled",true))continue;
+            String name=o.getString("name").trim(),pkg=o.getString("package"),url=o.getString("url"),cert=o.getString("certificate_sha256").toLowerCase(Locale.US);
+            if(name.isEmpty()||name.length()>80||!pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")||pkg.length()>200||!validCatalogUrl(url)||!cert.matches("[0-9a-f]{64}")||!seen.add(pkg))throw new IOException("Entrada invalida ou duplicada");
+            result.add(new CatalogApp(name,pkg,url,cert));
+        }
+        return result;
+    }
+    private static String readCatalog() throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(CATALOG_URL).openConnection();
+        try{
+            c.setInstanceFollowRedirects(false);c.setConnectTimeout(7000);c.setReadTimeout(7000);c.setUseCaches(false);
+            c.setRequestProperty("User-Agent","LuizLauncher/1.7");c.setRequestProperty("Cache-Control","no-cache");
+            if(c.getResponseCode()!=200)throw new IOException("Catalogo indisponivel");
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            try(InputStream in=c.getInputStream()){
+                byte[] b=new byte[4096];int r;
+                while((r=in.read(b))!=-1){if(out.size()+r>65536)throw new IOException("Catalogo muito grande");out.write(b,0,r);}
+            }
+            return out.toString("UTF-8");
+        }finally{c.disconnect();}
+    }
+    private void updateMenu(){
+        final android.app.ProgressDialog dlg=new android.app.ProgressDialog(this);
+        dlg.setMessage("Buscando lista de aplicativos...");dlg.setIndeterminate(true);dlg.setCancelable(true);dlg.show();
+        final java.util.concurrent.atomic.AtomicBoolean canceled=new java.util.concurrent.atomic.AtomicBoolean(false);
+        dlg.setOnCancelListener(d->canceled.set(true));
+        new Thread(()->{
+            ArrayList<CatalogApp> list=new ArrayList<>();boolean online=false;
+            try{list=parseCatalog(readCatalog());online=true;}catch(Exception ignored){}
+            final ArrayList<CatalogApp> entries=list;final boolean loaded=online;
+            runOnUiThread(()->{
+                if(canceled.get()||isFinishing()||isDestroyed())return;
+                dlg.dismiss();showUpdateMenu(entries,loaded);
+            });
+        }).start();
+    }
+    private void showUpdateMenu(final ArrayList<CatalogApp> entries,boolean loaded){
+        ArrayList<String> labels=new ArrayList<>();
+        labels.add("Baixar Launcher Luiz");labels.add("Baixar UniTV");
+        for(CatalogApp app:entries)labels.add("Baixar "+app.name);
+        labels.add("Permiss\u00e3o de instala\u00e7\u00e3o");
+        new AlertDialog.Builder(this).setTitle(loaded?"Central de atualiza\u00e7\u00f5es":"Atualiza\u00e7\u00f5es (cat\u00e1logo indispon\u00edvel)")
+            .setItems(labels.toArray(new String[0]),(d,n)->{
+                if(n==labels.size()-1){askInstallPermission(false);return;}
+                if(installing){Toast.makeText(this,"J\u00e1 existe um download em andamento.",Toast.LENGTH_SHORT).show();return;}
+                final CatalogApp app=n>=2?entries.get(n-2):null;
+                new AlertDialog.Builder(this).setTitle(labels.get(n))
+                    .setMessage("Baixar do GitHub, conferir o pacote e a assinatura digital antes de instalar?")
+                    .setPositiveButton("Baixar e instalar",(a,b)->{if(app==null)startDownload(n==0);else startDownload(false,app);})
+                    .setNegativeButton("Cancelar",null).show();
+            }).setNegativeButton("Voltar",null).show();
+    }
+    private String verifyCatalogApk(File apk,CatalogApp app){
+        try{
+            PackageManager pm=getPackageManager();
+            int flags=PackageManager.GET_SIGNATURES;
+            if(Build.VERSION.SDK_INT>=28)flags|=PackageManager.GET_SIGNING_CERTIFICATES;
+            PackageInfo candidate=pm.getPackageArchiveInfo(apk.getAbsolutePath(),flags);
+            if(candidate==null||!app.pkg.equals(candidate.packageName))return "O pacote baixado n\u00e3o corresponde ao cat\u00e1logo.";
+            Set<String> expected=Collections.singleton(app.cert);
+            if(!expected.equals(signerHashes(candidate)))return "A assinatura digital n\u00e3o confere com o cat\u00e1logo.";
+            try{
+                PackageInfo installed=pm.getPackageInfo(app.pkg,flags);
+                if(!expected.equals(signerHashes(installed)))return "A assinatura n\u00e3o corresponde ao aplicativo instalado.";
+                if(!isNewerVersion(installed.versionCode,candidate.versionCode))return "A vers\u00e3o baixada n\u00e3o \u00e9 mais recente.";
+            }catch(PackageManager.NameNotFoundException ignored){}
+            if(Build.VERSION.SDK_INT>=24&&candidate.applicationInfo!=null&&candidate.applicationInfo.minSdkVersion>Build.VERSION.SDK_INT)return "Vers\u00e3o incompat\u00edvel com este Android.";
+            return abiProblem(apk,Build.SUPPORTED_ABIS);
+        }catch(Exception e){return "N\u00e3o foi poss\u00edvel verificar o APK.";}
+    }
+
     private boolean canInstallUnknown(){
         try{
             if(Build.VERSION.SDK_INT>=26)return getPackageManager().canRequestPackageInstalls();
@@ -540,12 +615,105 @@ public class MainActivity extends Activity {
             }});
         }}).start();
     }
+
+    // 1.6: integração permanente é opcional, com root explícito e perfil conservador.
+    private static final String SYS_DEST="/system/app/LuizLauncher";
+    private boolean integrating=false;
+    private boolean integrationProfile(){
+        return Build.VERSION.SDK_INT==25 && "rk322x_box".equals(Build.DEVICE)
+            && "Android/rk322x_box/rk322x_box:7.1.2/NHG47K/rv.1.0.20251114:userdebug/test-keys".equals(Build.FINGERPRINT);
+    }
+    private boolean isSystemLauncher(){
+        return (getApplicationInfo().flags & (ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
+    }
+    private void maybeIntegrationIntro(){
+        if(!integrationProfile() || prefs.getBoolean("integration_intro_16",false) || installing || protecting || cleaning)return;
+        prefs.edit().putBoolean("integration_intro_16",true).apply();
+        if(!suAvailable() || isSystemLauncher())return;
+        new AlertDialog.Builder(this).setTitle("Modo de instalação")
+            .setMessage("A Luiz Launcher foi instalada normalmente. Se desejar que ela permaneça após uma restauração de fábrica comum, você pode verificar a integração ao sistema. Nada será alterado sem sua confirmação.")
+            .setPositiveButton("Ver opções",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){integrationMenu();}})
+            .setNegativeButton("Manter normal",null).show();
+    }
+    private void integrationMenu(){
+        boolean system=isSystemLauncher();
+        String status=system?"A launcher já é reconhecida como aplicativo de sistema.":"A launcher está instalada normalmente.";
+        if(new File(SYS_DEST+"/LuizLauncher.apk").isFile()&&!system)status+="\nUma cópia de sistema já está preparada; a classificação será conferida após reiniciar.";
+        String msg=status+"\n\nTela inicial padrão: "+(isHomeDefault()?"Luiz Launcher":"Outro launcher")+
+            "\n\nInstalação normal funciona sem root. Integração permanente depende do firmware e permite preservar a cópia de sistema numa restauração comum. A escolha da tela inicial pode voltar ao padrão do fabricante; favoritos personalizados não sobrevivem à restauração. A launcher original será preservada.";
+        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Integração ao sistema").setMessage(msg).setNegativeButton("Voltar",null);
+        if(!system&&!new File(SYS_DEST+"/LuizLauncher.apk").isFile())b.setPositiveButton("Verificar compatibilidade",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){checkIntegration();}});
+        b.setNeutralButton("Tela inicial padrão",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){try{startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));}catch(Exception e){startActivity(new Intent(Settings.ACTION_SETTINGS));}}});
+        b.show();
+    }
+    // Nenhuma tentativa de contornar verificação de integridade, alterar boot ou liberar partição protegida.
+    private String integrationPreflight(String path){
+        return "if [ \"$(id -u)\" != 0 ]; then echo ROOT_DENIED; exit 10; fi; "+
+        "if [ \"$(getprop ro.build.fingerprint)\" != 'Android/rk322x_box/rk322x_box:7.1.2/NHG47K/rv.1.0.20251114:userdebug/test-keys' ]; then echo PROFILE_CHANGED; exit 11; fi; "+
+        "case \"$(getprop ro.boot.verifiedbootstate)\" in ''|orange) ;; *) echo VERIFIED_BOOT; exit 12;; esac; "+
+        "case \"$(getprop ro.boot.veritymode)\" in ''|disabled) ;; *) echo VERITY_ENABLED; exit 13;; esac; "+
+        "if ! grep -q '^/dev/block/platform/30020000.rksdmmc/by-name/system /system ext4 ro,' /proc/mounts && ! grep -q '^/dev/block/mmcblk0p13 /system ext4 ro,' /proc/mounts; then echo SYSTEM_LAYOUT_UNSUPPORTED; exit 14; fi; "+
+        "if [ ! -f '"+path+"' ] || [ ! -d /system/app ] || [ -e "+SYS_DEST+" ]; then echo SOURCE_OR_DESTINATION_UNSUPPORTED; exit 15; fi; "+
+        "for cmd in cmp restorecon mount sync; do command -v \"$cmd\" >/dev/null 2>&1 || { echo TOOL_UNAVAILABLE; exit 16; }; done; echo LUIZ_PREFLIGHT_OK; ";
+    }
+    private boolean validIntegrationSource(String p){
+        return p!=null&&p.matches("/data/app/[A-Za-z0-9_./=-]+\\.apk")&&!p.contains("..")&&(getApplicationInfo().splitSourceDirs==null||getApplicationInfo().splitSourceDirs.length==0);
+    }
+    private void checkIntegration(){
+        if(integrating||protecting||cleaning)return;
+        if(!suAvailable()){showMessage("Instalação normal","Root não encontrado. A Luiz Launcher continuará funcionando normalmente; nenhuma alteração no sistema.");return;}
+        if(!integrationProfile()){showMessage("Firmware não validado","Este modelo ainda não possui perfil de integração permanente aprovado. Você pode continuar usando a launcher normalmente, mesmo tendo root. Nenhuma alteração foi realizada.");return;}
+        final String path=getApplicationInfo().sourceDir;
+        if(!validIntegrationSource(path)){showMessage("Origem incompatível","A instalação atual não é um APK comum. Nenhuma alteração foi realizada.");return;}
+        try{if(new android.os.StatFs("/system").getAvailableBytes()<new File(path).length()+16*1024*1024L){showMessage("Espaço insuficiente","Não há espaço de segurança suficiente em /system.");return;}}catch(Exception e){showMessage("Verificação indisponível","Não foi possível consultar o espaço do sistema.");return;}
+        integrating=true;
+        final android.app.ProgressDialog dlg=new android.app.ProgressDialog(this);dlg.setMessage("Verificando root e partição (somente leitura).");dlg.setCancelable(false);dlg.show();
+        new Thread(new Runnable(){public void run(){
+            final RootResult r=runRoot(integrationPreflight(path),25000);
+            runOnUiThread(new Runnable(){public void run(){
+                integrating=false;try{dlg.dismiss();}catch(Exception ignored){}if(isFinishing())return;
+                if(r.exit!=0||!r.output.contains("LUIZ_PREFLIGHT_OK")){showMessage("Não foi possível integrar","Root não autorizado ou partição incompatível. A launcher continua normal. Nenhuma alteração foi feita.\n"+r.output.trim());return;}
+                new AlertDialog.Builder(MainActivity.this).setTitle("Confirmar integração permanente")
+                    .setMessage("A checagem de leitura foi aprovada para este firmware. A operação fará uma cópia do APK em /system e restaurará a partição para somente leitura. Não removerá a launcher original e não reiniciará a Box.\n\nModificar o sistema envolve risco de inicialização; prossiga apenas se tiver um backup/firmware de recuperação. A escolha da tela inicial após restauração depende do fabricante.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Integrar ao sistema",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){writeIntegration(path);}}).show();
+            }});
+        }}).start();
+    }
+    private void writeIntegration(final String path){
+        if(integrating||protecting||cleaning||!integrationProfile()||!validIntegrationSource(path))return;
+        integrating=true;final android.app.ProgressDialog dlg=new android.app.ProgressDialog(this);dlg.setMessage("Copiando e verificando a launcher no sistema.");dlg.setCancelable(false);dlg.show();
+        new Thread(new Runnable(){public void run(){
+            // O destino não pode existir previamente. A cópia passa por um diretório temporário
+            // exclusivo, é comparada byte a byte e só então promovida para o destino final.
+            String cmd=integrationPreflight(path)+
+              "dest="+SYS_DEST+"; stage=/system/app/.LuizLauncher-stage-$$; rw=0; created=0; committed=0; stageMade=0; "+
+              "cleanup(){ if [ \"$stageMade\" = 1 ] && [ -d \"$stage\" ]; then rm -f \"$stage/LuizLauncher.apk\"; rmdir \"$stage\"; fi; "+
+              "if [ \"$created\" = 1 ] && [ \"$committed\" = 0 ]; then rm -f \"$dest/LuizLauncher.apk\"; rmdir \"$dest\"; fi; "+
+              "if [ \"$rw\" = 1 ]; then sync; mount -o remount,ro /system && grep -q ' /system ext4 ro,' /proc/mounts && echo LUIZ_SYSTEM_RO || echo LUIZ_RESTORE_RO_FAILED; fi; }; trap cleanup EXIT; "+
+              "if [ -e \"$stage\" ]; then echo STAGE_EXISTS; exit 20; fi; "+
+              "rw=1; if ! mount -o remount,rw /system || ! grep -q ' /system ext4 rw,' /proc/mounts; then echo REMOUNT_BLOCKED; exit 21; fi; "+
+              "if ! mkdir \"$stage\"; then echo STAGE_FAILED; exit 22; fi; stageMade=1; if ! cat '"+path+"' > \"$stage/LuizLauncher.apk\" || ! cmp -s '"+path+"' \"$stage/LuizLauncher.apk\"; then echo COPY_FAILED; exit 22; fi; "+
+              "if ! chown 0:0 \"$stage\" \"$stage/LuizLauncher.apk\" || ! chmod 755 \"$stage\" || ! chmod 644 \"$stage/LuizLauncher.apk\" || [ -e \"$dest\" ]; then echo PREPARE_FAILED; exit 23; fi; "+
+              "if ! mv \"$stage\" \"$dest\"; then echo MOVE_FAILED; exit 24; fi; created=1; "+
+              "if ! restorecon -R \"$dest\" || ! cmp -s '"+path+"' \"$dest/LuizLauncher.apk\"; then echo VERIFY_FAILED; exit 25; fi; "+
+              "sync; committed=1; echo LUIZ_COPY_OK; exit 0";
+            final RootResult r=runRoot(cmd,120000);
+            runOnUiThread(new Runnable(){public void run(){
+                integrating=false;try{dlg.dismiss();}catch(Exception ignored){}if(isFinishing())return;
+                if(r.exit==0&&r.output.contains("LUIZ_COPY_OK")&&r.output.contains("LUIZ_SYSTEM_RO")){
+                    showMessage("Cópia de sistema preparada","APK copiado e conferido. A partição voltou ao modo somente leitura. Reinicie manualmente quando desejar e volte a esta tela para verificar a classificação como aplicativo de sistema. Não restaure de fábrica como teste sem backup.");
+                }else showMessage("Integração não confirmada","Não reinicie nem tente novamente se houver falha ao restaurar o modo somente leitura ou se a operação expirou. A instalação normal permanece. Peça uma verificação pelo ADB.\n"+r.output.trim());
+            }});
+        }}).start();
+    }
+
     private void settings(){
-        String[] labels={"Definir como tela inicial","Wi-Fi","Configurações do Android","Sobre o Luiz Launcher","Histórico de limpeza","Proteção do sistema"};
+        String[] labels={"Definir como tela inicial","Wi-Fi","Configurações do Android","Sobre o Luiz Launcher","Histórico de limpeza","Proteção do sistema","Integração ao sistema"};
         new AlertDialog.Builder(this).setTitle("Configurações").setItems(labels,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){
+            if(n==6){integrationMenu();return;}
             if(n==5){protectionMenu();return;}
             if(n==4){cleanHistory();return;}
-            if(n==3){new AlertDialog.Builder(MainActivity.this).setTitle("Luiz Launcher 1.5").setMessage("Launcher nativo, sem anúncios e sem rastreamento. Atualizações manuais na seção Todos os apps. Usa a internet somente quando você pede um download. Favoritos salvos somente neste aparelho.").setPositiveButton("OK",null).show();return;}
+            if(n==3){new AlertDialog.Builder(MainActivity.this).setTitle("Luiz Launcher 1.7").setMessage("Launcher nativo, sem anúncios e sem rastreamento. Atualizações manuais na seção Todos os apps. Consulta o catalogo ao abrir Atualizacoes e baixa somente quando você pede um download. Favoritos salvos somente neste aparelho.").setPositiveButton("OK",null).show();return;}
             String action=n==0?Settings.ACTION_HOME_SETTINGS:n==1?Settings.ACTION_WIFI_SETTINGS:Settings.ACTION_SETTINGS;
             try{startActivity(new Intent(action));}catch(Exception e){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception ignored){Toast.makeText(MainActivity.this,"Configuracao indisponível neste aparelho.",Toast.LENGTH_SHORT).show();}}
         }}).setNegativeButton("Voltar",null).show();
@@ -594,10 +762,11 @@ public class MainActivity extends Activity {
         return host.equals("github.com")||host.endsWith(".githubusercontent.com");
     }
     private void startUnitvDownload(){startDownload(false);}
-    private void startDownload(final boolean launcher){
+    private void startDownload(final boolean launcher){startDownload(launcher,null);}
+    private void startDownload(final boolean launcher,final CatalogApp app){
         if(installing)return;installing=true;downloadCancel=false;
-        final String name=launcher?"Launcher Luiz":"UniTV", asset=launcher?"LuizLauncher.apk":"UniTV.apk";
-        final File dir=new File(getCacheDir(),launcher?"launcher_update":"unitv");deleteTree(dir);dir.mkdirs();
+        final String name=app!=null?app.name:(launcher?"Launcher Luiz":"UniTV"), asset=app!=null?"CatalogApp.apk":(launcher?"LuizLauncher.apk":"UniTV.apk");
+        final File dir=new File(getCacheDir(),app!=null?"catalog_update":(launcher?"launcher_update":"unitv"));deleteTree(dir);dir.mkdirs();
         final File part=new File(dir,asset+".part"),apk=new File(dir,asset);
         final android.app.ProgressDialog dlg=new android.app.ProgressDialog(this);
         dlg.setTitle("Baixando "+name);dlg.setMessage("Conectando ao GitHub…");
@@ -609,7 +778,7 @@ public class MainActivity extends Activity {
         new Thread(new Runnable(){public void run(){
             String error=null;
             try{
-                fetch(launcher?LAUNCHER_URL:UNITV_URL,part,new Fetch(){
+                fetch(app!=null?app.url:(launcher?LAUNCHER_URL:UNITV_URL),part,new Fetch(){
                     public boolean canceled(){return downloadCancel;}
                     public void connection(HttpURLConnection c){downloadConn=c;}
                     public void progress(long done,long total){postProgress(dlg,done,total);}
@@ -619,7 +788,7 @@ public class MainActivity extends Activity {
             finally{downloadConn=null;}
             if(error==null&&!downloadCancel){
                 if(!part.renameTo(apk))error="Não foi possível salvar o arquivo baixado.";
-                else{runOnUiThread(new Runnable(){public void run(){if(!isFinishing()){dlg.setIndeterminate(true);dlg.setMessage("Conferindo o arquivo…");}}});error=launcher?verifyLauncherApk(apk):verifyUnitvApk(apk);}
+                else{runOnUiThread(new Runnable(){public void run(){if(!isFinishing()){dlg.setIndeterminate(true);dlg.setMessage("Conferindo o arquivo…");}}});error=app!=null?verifyCatalogApk(apk,app):(launcher?verifyLauncherApk(apk):verifyUnitvApk(apk));}
             }
             final String err=error;final boolean canceled=downloadCancel;
             runOnUiThread(new Runnable(){public void run(){
@@ -628,7 +797,7 @@ public class MainActivity extends Activity {
                 if(isFinishing())return;
                 if(canceled){Toast.makeText(MainActivity.this,"Download cancelado.",Toast.LENGTH_SHORT).show();return;}
                 if(err!=null){showMessage("Download / atualização de "+name,err);return;}
-                if(launcher)installWithAndroid(apk);else chooseInstallMethod(apk);
+                if(launcher||app!=null)installWithAndroid(apk);else chooseInstallMethod(apk);
             }});
         }}).start();
     }
@@ -643,7 +812,7 @@ public class MainActivity extends Activity {
                 if(!"https".equals(url.getProtocol())||!allowedHost(url.getHost()))throw new FetchError("O download foi redirecionado para um endereço que não é do GitHub e foi bloqueado.");
                 c=(HttpURLConnection)url.openConnection();cb.connection(c);
                 c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setUseCaches(false);
-                c.setRequestProperty("User-Agent","LuizLauncher/1.5 (Android)");c.setRequestProperty("Accept-Encoding","identity");
+                c.setRequestProperty("User-Agent","LuizLauncher/1.7 (Android)");c.setRequestProperty("Accept-Encoding","identity");
                 if(cb.canceled())return -1;
                 code=c.getResponseCode();
                 if(code>=300&&code<400){
@@ -660,7 +829,7 @@ public class MainActivity extends Activity {
             in=c.getInputStream();out=new FileOutputStream(part);
             byte[] buf=new byte[16384];long done=0,lastUi=0;int r;
             while(!cb.canceled()&&(r=in.read(buf))!=-1){
-                out.write(buf,0,r);done+=r;
+                out.write(buf,0,r);done+=r;if(done>536870912L||cb.freeSpace()<10485760L)throw new FetchError("Limite de tamanho ou espaco livre atingido.");
                 long now=System.nanoTime()/1000000L;
                 if(now-lastUi>300){lastUi=now;cb.progress(done,total);}
             }
@@ -716,7 +885,14 @@ public class MainActivity extends Activity {
         }catch(Exception e){return "Não foi possível conferir o arquivo baixado. Nada foi instalado.";}
     }
     private static boolean isLauncherApk(File apk){return "LuizLauncher.apk".equals(apk.getName());}
-    private static String installName(File apk){return isLauncherApk(apk)?"Launcher Luiz":"UniTV";}
+    private String installPackage(File apk){
+        if(isLauncherApk(apk))return LAUNCHER_PKG;
+        if("UniTV.apk".equals(apk.getName()))return UNITV_PKG;
+        PackageInfo pi=getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(),0);
+        if(pi==null)throw new IllegalArgumentException("APK invalido");
+        return pi.packageName;
+    }
+    private String installName(File apk){try{String pkg=installPackage(apk);return LAUNCHER_PKG.equals(pkg)?"Launcher Luiz":UNITV_PKG.equals(pkg)?"UniTV":pkg;}catch(Exception e){return "aplicativo";}}
     /** Compara os assinantes atuais com os da própria instalação, sem confiar em uma chave fornecida pelo download. */
     private static Set<String> signerHashes(PackageInfo pi){
         Set<String> hashes=new HashSet<>();
@@ -824,11 +1000,11 @@ public class MainActivity extends Activity {
             try{
                 PackageInstaller pi=getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                params.setAppPackageName(isLauncherApk(apk)?LAUNCHER_PKG:UNITV_PKG);params.setSize(apk.length());
+                params.setAppPackageName(installPackage(apk));params.setSize(apk.length());
                 int id=pi.createSession(params);session=pi.openSession(id);
                 OutputStream o=session.openWrite(apk.getName(),0,apk.length());InputStream i=new FileInputStream(apk);
                 try{byte[] buf=new byte[65536];int r;while((r=i.read(buf))!=-1)o.write(buf,0,r);session.fsync(o);}finally{i.close();o.close();}
-                Intent cb=new Intent(MainActivity.this,InstallReceiver.class).setAction(ACTION_INSTALL_STATUS).putExtra("install_package",isLauncherApk(apk)?LAUNCHER_PKG:UNITV_PKG);
+                Intent cb=new Intent(MainActivity.this,InstallReceiver.class).setAction(ACTION_INSTALL_STATUS).putExtra("install_package",installPackage(apk));
                 int f=PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?0x02000000:0); // FLAG_MUTABLE: o sistema preenche o status
                 PendingIntent pend=PendingIntent.getBroadcast(MainActivity.this,id,cb,f);
                 session.commit(pend.getIntentSender());session.close();session=null;
@@ -855,9 +1031,9 @@ public class MainActivity extends Activity {
         int st=i.getIntExtra("install_status",PackageInstaller.STATUS_FAILURE);
         String detail=i.getStringExtra("install_message");
         i.removeExtra("install_status");installing=false;
-        final boolean launcher=LAUNCHER_PKG.equals(i.getStringExtra("install_package"));
-        final String name=launcher?"Launcher Luiz":"UniTV";
-        if(st==PackageInstaller.STATUS_SUCCESS){if(launcher)showMessage("Launcher atualizada","A atualização foi instalada. Seus favoritos e configurações foram preservados.");else installedDialog();return;}
+        final String pkg=i.getStringExtra("install_package");final boolean launcher=LAUNCHER_PKG.equals(pkg);
+        final String name=launcher?"Launcher Luiz":UNITV_PKG.equals(pkg)?"UniTV":(pkg==null?"aplicativo":pkg);
+        if(st==PackageInstaller.STATUS_SUCCESS){if(launcher)showMessage("Launcher atualizada","A atualização foi instalada. Seus favoritos e configurações foram preservados.");else if(UNITV_PKG.equals(pkg))installedDialog();else showMessage("Instala\u00e7\u00e3o conclu\u00edda",name+" instalado com sucesso.");return;}
         String msg;
         switch(st){
             case PackageInstaller.STATUS_FAILURE_ABORTED: Toast.makeText(this,"Instalação de "+name+" cancelada.",Toast.LENGTH_SHORT).show();return;
