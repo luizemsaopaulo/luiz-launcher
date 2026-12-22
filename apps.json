@@ -1,1 +1,11 @@
-{ "apps": [] }
+{
+    "apps":  [
+                 {
+                     "name":  "Box Connect AI 0.4.1 (Teste)",
+                     "package":  "app.boxconnect.client",
+                     "url":  "https://github.com/luizemsaopaulo/luiz-launcher/releases/download/box-connect-ai-v0.4.1/BoxConnectClient-0.4.1.apk",
+                     "certificate_sha256":  "ad599b254576b14707745332b4731bc86015eb499bf8a7c8690d9978ae049900",
+                     "enabled":  true
+                 }
+             ]
+}
