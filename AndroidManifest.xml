@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.luiz.launcher" android:versionCode="9" android:versionName="1.7">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.luiz.launcher" android:versionCode="10" android:versionName="1.7">
  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="32"/>
  <!-- 1.4: internet usada somente quando o usuário pede o download do UniTV -->
  <uses-permission android:name="android.permission.INTERNET"/>

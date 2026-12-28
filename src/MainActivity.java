@@ -128,6 +128,17 @@ public class MainActivity extends Activity {
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    /** Versão instalada, lida do próprio APK: acompanha sozinha as próximas versões. */
+    private String versionLabel(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "";}}
+    private void showVersion(TextView brand){
+        String v=versionLabel();if(v==null||v.isEmpty())return;
+        String name=brand.getText().toString();
+        android.text.SpannableString s=new android.text.SpannableString(name+"  v "+v);
+        int from=name.length(),to=s.length(),mode=android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+        s.setSpan(new android.text.style.RelativeSizeSpan(0.45f),from,to,mode);
+        s.setSpan(new android.text.style.ForegroundColorSpan(MUTED),from,to,mode);
+        brand.setText(s);
+    }
     private void rememberFocus(){View v=getCurrentFocus();if(v!=null && v.getTag() instanceof String)restoreKey=(String)v.getTag();}
     private void render(){
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
@@ -135,6 +146,7 @@ public class MainActivity extends Activity {
         root.setClipToPadding(false);
         LinearLayout head=horizontal();
         TextView brand=text(all?"Todos os aplicativos":"Luiz Launcher",32,WHITE,true);
+        if(!all)showVersion(brand);
         head.addView(brand,new LinearLayout.LayoutParams(0,dp(55),1));
         TextView nav=button(all?"Início":"Todos os apps",all?"home":"all",new Runnable(){public void run(){all=!all;restoreKey=null;render();}});
         head.addView(nav,new LinearLayout.LayoutParams(dp(154),dp(44)));
@@ -713,7 +725,7 @@ public class MainActivity extends Activity {
             if(n==6){integrationMenu();return;}
             if(n==5){protectionMenu();return;}
             if(n==4){cleanHistory();return;}
-            if(n==3){new AlertDialog.Builder(MainActivity.this).setTitle("Luiz Launcher 1.7").setMessage("Launcher nativo, sem anúncios e sem rastreamento. Atualizações manuais na seção Todos os apps. Consulta o catalogo ao abrir Atualizacoes e baixa somente quando você pede um download. Favoritos salvos somente neste aparelho.").setPositiveButton("OK",null).show();return;}
+            if(n==3){new AlertDialog.Builder(MainActivity.this).setTitle("Luiz Launcher "+versionLabel()).setMessage("Launcher nativo, sem anúncios e sem rastreamento. Atualizações manuais na seção Todos os apps. Consulta o catalogo ao abrir Atualizacoes e baixa somente quando você pede um download. Favoritos salvos somente neste aparelho.").setPositiveButton("OK",null).show();return;}
             String action=n==0?Settings.ACTION_HOME_SETTINGS:n==1?Settings.ACTION_WIFI_SETTINGS:Settings.ACTION_SETTINGS;
             try{startActivity(new Intent(action));}catch(Exception e){try{startActivity(new Intent(Settings.ACTION_SETTINGS));}catch(Exception ignored){Toast.makeText(MainActivity.this,"Configuracao indisponível neste aparelho.",Toast.LENGTH_SHORT).show();}}
         }}).setNegativeButton("Voltar",null).show();
