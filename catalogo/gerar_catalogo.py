@@ -16,7 +16,7 @@ RE_REPO = re.compile(DONO + r"/[A-Za-z0-9_.-]+")
 RE_URL = re.compile(r"https://github\.com/" + DONO + r"/[A-Za-z0-9_.-]+/releases/download/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\.apk")
 LIMITE_APK = 512 * 1024 * 1024
 API = os.environ.get("GITHUB_API_URL", "https://api.github.com")
-ANALISE = 1  # aumente para reanalisar todos os APKs
+ANALISE = 2  # aumente para reanalisar todos os APKs
 
 
 def http(url, aceita="application/vnd.github+json"):
@@ -64,6 +64,11 @@ def rodar(*cmd):
     return p.returncode, p.stdout, p.stderr
 
 
+def certificados(saida):
+    """'Signer #1 certificate SHA-256 digest: x' (antigo) ou 'V2 Signer: certificate SHA-256 digest: x' (novo)."""
+    return sorted(set(re.findall(r"^(?!Source Stamp).*Signer.*certificate SHA-256 digest: ([0-9a-f]{64})", saida, re.M)))
+
+
 def analisar(caminho):
     """Dados reais do APK. {'erro': motivo} quando o arquivo nao serve."""
     h = hashlib.sha256()
@@ -88,9 +93,9 @@ def analisar(caminho):
     cod, saida, erro = rodar(ferramenta("apksigner"), "verify", "--print-certs", caminho)
     if cod != 0:
         return dict(dados, erro="assinatura do APK invalida")
-    dados["certs"] = sorted(set(re.findall(r"^Signer.*certificate SHA-256 digest: ([0-9a-f]{64})", saida, re.M)))
-    if not dados["certs"]:
-        return dict(dados, erro="sem certificado de assinatura")
+    dados["certs"] = certificados(saida)
+    if not dados["certs"]:  # assinatura valida, mas saida desconhecida: ferramenta mudou. Para sem mexer no catalogo.
+        raise SystemExit("nao entendi a saida do apksigner:\n" + saida[:2000])
     return dados
 
 
