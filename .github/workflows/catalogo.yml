@@ -1,0 +1,53 @@
+name: Atualizar catalogo
+
+# Reescreve apps.json quando sai uma versao nova de qualquer app de catalogo/autorizados.json.
+on:
+  release:
+    types: [published, released, edited, deleted]
+  # Releases de OUTROS repositorios (ex.: unitv-para-tv) nao avisam este aqui: sao vistas na verificacao periodica.
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["catalogo/autorizados.json", "catalogo/gerar_catalogo.py", ".github/workflows/catalogo.yml"]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: catalogo
+  cancel-in-progress: false
+
+jobs:
+  catalogo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Ferramentas
+        run: python3 -c "import PIL" 2>/dev/null || pip install --quiet --break-system-packages pillow
+      - name: Testes do gerador
+        run: python3 catalogo/teste_gerador.py
+      - name: Ler as releases e os APKs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 catalogo/gerar_catalogo.py
+      - name: Publicar o catalogo
+        run: |
+          git add apps.json catalogo
+          if git diff --cached --quiet; then echo "Nada mudou."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Catalogo atualizado automaticamente"
+          for i in 1 2 3; do git push -q origin HEAD:main && exit 0; sleep 3; git pull -q --rebase origin main; done
+          exit 1
+      - name: Manter a verificacao periodica ligada
+        # O GitHub desliga agendamentos apos 60 dias sem atividade no repositorio; isto renova o prazo.
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/catalogo.yml/enable" || true

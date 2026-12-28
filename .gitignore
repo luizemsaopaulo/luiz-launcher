@@ -6,3 +6,4 @@
 *.zip
 local.properties
 
+__pycache__/
