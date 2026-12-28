@@ -1,11 +1,41 @@
 {
-    "apps":  [
-                 {
-                     "name":  "Box Connect AI 0.4.1 (Teste)",
-                     "package":  "app.boxconnect.client",
-                     "url":  "https://github.com/luizemsaopaulo/luiz-launcher/releases/download/box-connect-ai-v0.4.1/BoxConnectClient-0.4.1.apk",
-                     "certificate_sha256":  "ad599b254576b14707745332b4731bc86015eb499bf8a7c8690d9978ae049900",
-                     "enabled":  true
-                 }
-             ]
+  "schema": 2,
+  "revision": 1,
+  "updatedAt": "2026-12-28T23:48:08Z",
+  "catalogo": [
+    {
+      "name": "Luiz Launcher",
+      "package": "br.luiz.launcher",
+      "certificate_sha256": "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690",
+      "available": false
+    },
+    {
+      "name": "UniTV",
+      "package": "com.global.unitviptv",
+      "certificate_sha256": "0fd3d98319e7dc05830accaedcc9e2af8f3b89234a21a4d4e5ff5e04fecbb2a7",
+      "available": false
+    },
+    {
+      "name": "Box Connect AI",
+      "package": "app.boxconnect.client",
+      "certificate_sha256": "ad599b254576b14707745332b4731bc86015eb499bf8a7c8690d9978ae049900",
+      "available": false
+    }
+  ],
+  "fontes": {
+    "luizemsaopaulo/luiz-launcher": [
+      "box-connect-ai-v0.4.1",
+      "box-connect-ai-v0.4.2",
+      "v1.3",
+      "v1.5",
+      "v1.7"
+    ],
+    "luizemsaopaulo/unitv-para-tv": [
+      "download",
+      "v4.22.0",
+      "v4.23.2",
+      "v4.23.3"
+    ]
+  },
+  "apps": []
 }

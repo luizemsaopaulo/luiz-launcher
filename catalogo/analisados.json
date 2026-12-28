@@ -1,0 +1,143 @@
+{
+ "494058367": {
+  "abis": [
+   "arm64-v8a",
+   "armeabi-v7a"
+  ],
+  "certs": [],
+  "erro": "sem certificado de assinatura",
+  "icone": "res/dJ.png",
+  "marca": "1|2026-07-29T13:10:45Z|36643164",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "com.global.unitviptv",
+  "sha256": "22e9d9ca9a9f8443872d495126dd8fac72c382e707b4a28beb70516d9218c72e",
+  "size": 36643164,
+  "versionCode": 41901,
+  "versionName": "4.19.1"
+ },
+ "893220896": {
+  "abis": [
+   "arm64-v8a",
+   "armeabi-v7a"
+  ],
+  "certs": [],
+  "erro": "sem certificado de assinatura",
+  "icone": "res/dJ.png",
+  "marca": "1|2026-12-17T00:41:58Z|41039139",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "com.global.unitviptv",
+  "sha256": "29f0b34f8452afdea47af242df45bccb7f50eb6c14d694b5d113dfa70f31e9b2",
+  "size": 41039139,
+  "versionCode": 42200,
+  "versionName": "4.22.0"
+ },
+ "907496605": {
+  "abis": [
+   "arm64-v8a",
+   "armeabi-v7a"
+  ],
+  "certs": [],
+  "erro": "sem certificado de assinatura",
+  "icone": "res/dJ.png",
+  "marca": "1|2026-12-19T20:00:30Z|41039139",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "com.global.unitviptv",
+  "sha256": "29f0b34f8452afdea47af242df45bccb7f50eb6c14d694b5d113dfa70f31e9b2",
+  "size": 41039139,
+  "versionCode": 42200,
+  "versionName": "4.22.0"
+ },
+ "910031526": {
+  "abis": [],
+  "certs": [],
+  "erro": "sem certificado de assinatura",
+  "icone": "",
+  "marca": "1|2026-12-20T09:58:58Z|53938",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.launcher",
+  "sha256": "6af92f50bad3a113186fe6687a102ad24c26e6b5392c630f06759db254e9ffba",
+  "size": 53938,
+  "versionCode": 7,
+  "versionName": "1.5"
+ },
+ "910031635": {
+  "abis": [
+   "arm64-v8a",
+   "armeabi-v7a"
+  ],
+  "certs": [],
+  "erro": "sem certificado de assinatura",
+  "icone": "res/dJ.png",
+  "marca": "1|2026-12-20T09:59:02Z|41330938",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "com.global.unitviptv",
+  "sha256": "21cd4ee85f57ff6b01f2af0d9d121275d030bd974552569c3ed79666f681c955",
+  "size": 41330938,
+  "versionCode": 42302,
+  "versionName": "4.23.2"
+ },
+ "921226253": {
+  "abis": [],
+  "certs": [],
+  "erro": "sem certificado de assinatura",
+  "icone": "res/drawable/ic_launcher.png",
+  "marca": "1|2026-12-22T11:25:09Z|66152",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "app.boxconnect.client",
+  "sha256": "a8db357d92e66d0d7ddbdd3bc0cd730aebf44afc843c1f468e8b0c6bd1afbb02",
+  "size": 66152,
+  "versionCode": 6,
+  "versionName": "0.4.1"
+ },
+ "955017875": {
+  "abis": [],
+  "certs": [],
+  "erro": "sem certificado de assinatura",
+  "icone": "",
+  "marca": "1|2026-12-27T23:28:26Z|62132",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.launcher",
+  "sha256": "8e8a797717a387a849ad77d05da42712febd33110b58113b5cc037e691b1d784",
+  "size": 62132,
+  "versionCode": 10,
+  "versionName": "1.7"
+ },
+ "959805536": {
+  "abis": [
+   "arm64-v8a",
+   "armeabi-v7a"
+  ],
+  "certs": [],
+  "erro": "sem certificado de assinatura",
+  "icone": "res/dJ.png",
+  "marca": "1|2026-12-28T17:17:08Z|41329799",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "com.global.unitviptv",
+  "sha256": "37a13ea3cc1f8b7978796a53e9c37c01c82265bc7cb03825ae54d74721e84217",
+  "size": 41329799,
+  "versionCode": 42303,
+  "versionName": "4.23.3"
+ },
+ "961014327": {
+  "abis": [],
+  "certs": [],
+  "erro": "sem certificado de assinatura",
+  "icone": "res/drawable/ic_launcher.png",
+  "marca": "1|2026-12-28T21:34:38Z|86632",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "app.boxconnect.client",
+  "sha256": "682b2146beae668154a2fc37211283e0ec12237365a269de7955c5b3944d5464",
+  "size": 86632,
+  "versionCode": 7,
+  "versionName": "0.4.2"
+ }
+}
