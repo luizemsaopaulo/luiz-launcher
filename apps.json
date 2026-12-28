@@ -1,25 +1,61 @@
 {
   "schema": 2,
-  "revision": 1,
-  "updatedAt": "2026-12-28T23:48:08Z",
+  "revision": 2,
+  "updatedAt": "2026-12-28T23:50:48Z",
   "catalogo": [
     {
       "name": "Luiz Launcher",
       "package": "br.luiz.launcher",
       "certificate_sha256": "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690",
-      "available": false
+      "available": true,
+      "versionName": "1.7",
+      "versionCode": 10,
+      "url": "https://github.com/luizemsaopaulo/luiz-launcher/releases/download/v1.7/LuizLauncher.apk",
+      "publishedAt": "2026-12-27T23:28:27Z",
+      "size": 62132,
+      "sha256": "8e8a797717a387a849ad77d05da42712febd33110b58113b5cc037e691b1d784",
+      "minSdk": 21,
+      "maxSdk": 0,
+      "abis": [],
+      "icon": "",
+      "icon_sha256": ""
     },
     {
       "name": "UniTV",
       "package": "com.global.unitviptv",
       "certificate_sha256": "0fd3d98319e7dc05830accaedcc9e2af8f3b89234a21a4d4e5ff5e04fecbb2a7",
-      "available": false
+      "available": true,
+      "versionName": "4.23.3",
+      "versionCode": 42303,
+      "url": "https://github.com/luizemsaopaulo/unitv-para-tv/releases/download/v4.23.3/UniTV.apk",
+      "publishedAt": "2026-12-28T17:17:10Z",
+      "size": 41329799,
+      "sha256": "37a13ea3cc1f8b7978796a53e9c37c01c82265bc7cb03825ae54d74721e84217",
+      "minSdk": 21,
+      "maxSdk": 0,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "icon": "catalogo/icones/com.global.unitviptv.png",
+      "icon_sha256": "ab95c31a58ab9016c4cef2a0ee8207cc8a7b2e2271ba178d86f91a00be139ddd"
     },
     {
       "name": "Box Connect AI",
       "package": "app.boxconnect.client",
       "certificate_sha256": "ad599b254576b14707745332b4731bc86015eb499bf8a7c8690d9978ae049900",
-      "available": false
+      "available": true,
+      "versionName": "0.4.2",
+      "versionCode": 7,
+      "url": "https://github.com/luizemsaopaulo/luiz-launcher/releases/download/box-connect-ai-v0.4.2/BoxConnectClient-0.4.2.apk",
+      "publishedAt": "2026-12-28T21:34:39Z",
+      "size": 86632,
+      "sha256": "682b2146beae668154a2fc37211283e0ec12237365a269de7955c5b3944d5464",
+      "minSdk": 21,
+      "maxSdk": 0,
+      "abis": [],
+      "icon": "catalogo/icones/app.boxconnect.client.png",
+      "icon_sha256": "5f34a4e676a83fa8d24965ab7658d708861ec3436d80f98ed573a35df3acf1e7"
     }
   ],
   "fontes": {
@@ -37,5 +73,13 @@
       "v4.23.3"
     ]
   },
-  "apps": []
+  "apps": [
+    {
+      "name": "Box Connect AI 0.4.2",
+      "package": "app.boxconnect.client",
+      "url": "https://github.com/luizemsaopaulo/luiz-launcher/releases/download/box-connect-ai-v0.4.2/BoxConnectClient-0.4.2.apk",
+      "certificate_sha256": "ad599b254576b14707745332b4731bc86015eb499bf8a7c8690d9978ae049900",
+      "enabled": true
+    }
+  ]
 }
