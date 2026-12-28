@@ -40,5 +40,6 @@ for nome, ruim in {"repo de fora": {"repo": "outro/r"}, "pacote invalido": {"pac
         g.validar([dict(copy.deepcopy(APP1), **ruim)]); igual(nome + " recusado", "aceito", "recusado")
     except SystemExit:
         igual(nome + " recusado", 1, 1)
+igual("apksigner antigo e novo", (g.certificados("Signer #1 certificate SHA-256 digest: " + BOA), g.certificados("Verifies\nV2 Signer: certificate SHA-256 digest: " + BOA + "\nV3 Signer: certificate SHA-256 digest: " + BOA + "\nSource Stamp Signer certificate SHA-256 digest: " + MA)), ([BOA], [BOA]))
 igual("link com espaco recusado", bool(g.RE_URL.fullmatch("https://github.com/luizemsaopaulo/r/releases/download/v 1/a.apk")), False)
 sys.exit(1 if igual.falhas else 0)
