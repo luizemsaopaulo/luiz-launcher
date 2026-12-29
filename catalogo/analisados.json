@@ -268,5 +268,20 @@
   "size": 86709,
   "versionCode": 12,
   "versionName": "1.8.1-teste"
+ },
+ "962187985": {
+  "abis": [],
+  "certs": [
+   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T02:10:11Z|86709",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.launcher",
+  "sha256": "2900b3ab41585d4893721093c538d7edf078b2fc691a984dfeafaa40a4985f54",
+  "size": 86709,
+  "versionCode": 11,
+  "versionName": "1.8"
  }
 }

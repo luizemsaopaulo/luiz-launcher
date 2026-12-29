@@ -1,19 +1,19 @@
 {
   "schema": 2,
-  "revision": 3,
-  "updatedAt": "2026-12-29T00:05:22Z",
+  "revision": 4,
+  "updatedAt": "2026-12-29T02:10:27Z",
   "catalogo": [
     {
       "name": "Luiz Launcher",
       "package": "br.luiz.launcher",
       "certificate_sha256": "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690",
       "available": true,
-      "versionName": "1.7",
-      "versionCode": 10,
-      "url": "https://github.com/luizemsaopaulo/luiz-launcher/releases/download/v1.7/LuizLauncher.apk",
-      "publishedAt": "2026-12-27T23:28:27Z",
-      "size": 62132,
-      "sha256": "8e8a797717a387a849ad77d05da42712febd33110b58113b5cc037e691b1d784",
+      "versionName": "1.8",
+      "versionCode": 11,
+      "url": "https://github.com/luizemsaopaulo/luiz-launcher/releases/download/v1.8/LuizLauncher.apk",
+      "publishedAt": "2026-12-29T02:10:12Z",
+      "size": 86709,
+      "sha256": "2900b3ab41585d4893721093c538d7edf078b2fc691a984dfeafaa40a4985f54",
       "minSdk": 21,
       "maxSdk": 0,
       "abis": [],
@@ -65,7 +65,8 @@
       "teste-1.8",
       "v1.3",
       "v1.5",
-      "v1.7"
+      "v1.7",
+      "v1.8"
     ],
     "luizemsaopaulo/unitv-para-tv": [
       "download",
