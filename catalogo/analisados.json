@@ -239,21 +239,6 @@
   "versionCode": 2,
   "versionName": "2.0"
  },
- "961655992": {
-  "abis": [],
-  "certs": [
-   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
-  ],
-  "icone": "",
-  "marca": "2|2026-12-29T00:04:07Z|86709",
-  "maxSdk": 0,
-  "minSdk": 21,
-  "package": "br.luiz.launcher",
-  "sha256": "f5605d18207cf76b87a41ed431b4145fd6cb38a9f461d6a388b4957969514e26",
-  "size": 86709,
-  "versionCode": 12,
-  "versionName": "1.8.1-teste"
- },
  "961655993": {
   "abis": [],
   "certs": [
@@ -268,5 +253,20 @@
   "size": 157294999,
   "versionCode": 2,
   "versionName": "2.0"
+ },
+ "961685130": {
+  "abis": [],
+  "certs": [
+   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T00:10:32Z|86709",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.launcher",
+  "sha256": "74f377e9b5a115aa52cb85914bc59063376cc222184c3b780ba2dcc032516bf5",
+  "size": 86709,
+  "versionCode": 12,
+  "versionName": "1.8.1-teste"
  }
 }
