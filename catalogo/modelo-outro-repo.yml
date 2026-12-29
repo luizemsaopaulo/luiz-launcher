@@ -1,0 +1,50 @@
+name: Atualizar catalogo
+
+# Copie este arquivo para .github/workflows/catalogo.yml dos OUTROS repositorios que publicam apps da Central
+# (ex.: unitv-para-tv). Ao publicar uma release, o repositorio grava o proprio apps.json na hora, e as
+# Launchers 1.8 ou mais novas o leem sem esperar o catalogo principal. Nao usa nenhuma senha ou token pessoal.
+on:
+  release:
+    types: [published, released, edited, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalogo
+  cancel-in-progress: false
+
+jobs:
+  catalogo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: aqui
+      - uses: actions/checkout@v4
+        with:
+          repository: luizemsaopaulo/luiz-launcher
+          ref: main
+          path: central
+          persist-credentials: false
+      - name: Ler as releases e os APKs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SO_REPO: ${{ github.repository }}
+          SAIDA: ${{ github.workspace }}/aqui
+        run: |
+          python3 -c "import PIL" 2>/dev/null || pip install --quiet --break-system-packages pillow
+          python3 central/catalogo/gerar_catalogo.py
+      - name: Publicar o catalogo
+        working-directory: aqui
+        run: |
+          git add apps.json catalogo
+          if git diff --cached --quiet; then echo "Nada mudou."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Catalogo atualizado automaticamente"
+          for i in 1 2 3; do git push -q origin HEAD:main && exit 0; sleep 3; git pull -q --rebase origin main; done
+          exit 1

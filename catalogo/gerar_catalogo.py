@@ -8,7 +8,9 @@ Em qualquer erro de rede ou de ferramenta o script para SEM alterar o catalogo p
 """
 import glob, hashlib, io, json, os, re, subprocess, sys, tempfile, urllib.error, urllib.parse, urllib.request, zipfile
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RAIZ = os.path.abspath(os.environ.get("SAIDA") or BASE)  # onde gravar
+SO_REPO = os.environ.get("SO_REPO", "")  # um repositorio gerando o catalogo dele mesmo (modelo-outro-repo.yml)
 DONO = "luizemsaopaulo"
 RE_PACOTE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
 RE_REPO = re.compile(DONO + r"/[A-Za-z0-9_.-]+")
@@ -161,8 +163,10 @@ def montar(autorizados, candidatos, fontes, icone=lambda app, c: ("", "")):
 
 
 def main():
-    autorizados = carregar(os.path.join(RAIZ, "catalogo", "autorizados.json"), {"apps": []})["apps"]
-    autorizados = [a for a in autorizados if a.get("enabled", True)]
+    autorizados = carregar(os.path.join(BASE, "catalogo", "autorizados.json"), {"apps": []})["apps"]
+    autorizados = [a for a in autorizados if a.get("enabled", True) and SO_REPO in ("", a["repo"])]
+    if not autorizados:
+        raise SystemExit("nenhum aplicativo autorizado para " + SO_REPO)
     validar(autorizados)
     arq_cache = os.path.join(RAIZ, "catalogo", "analisados.json")
     cache = carregar(arq_cache, {})
@@ -244,6 +248,7 @@ def main():
             json.dump(novo, f, ensure_ascii=False, indent=2)
             f.write("\n")
     if novo_cache != cache:
+        os.makedirs(os.path.dirname(arq_cache), exist_ok=True)
         with open(arq_cache, "w", encoding="utf-8", newline="\n") as f:
             json.dump(novo_cache, f, ensure_ascii=False, indent=1, sort_keys=True)
             f.write("\n")
