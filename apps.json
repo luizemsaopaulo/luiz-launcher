@@ -13,7 +13,7 @@
    "url": "https://github.com/luizemsaopaulo/luiz-launcher/releases/download/teste-1.8/launcher-12.apk",
    "publishedAt": "2026-12-28T23:00:00Z",
    "size": 86709,
-   "sha256": "bc5c323dae31430be3728a1c9da4669baeabb111269bc057064c619d7bce0d18",
+   "sha256": "3d26c1e628025301868bb0846b846b4dc85f0bdcf06f76446c14a38d034df973",
    "minSdk": 21,
    "maxSdk": 0,
    "abis": [],
@@ -25,8 +25,8 @@
    "package": "com.global.unitviptv",
    "certificate_sha256": "0fd3d98319e7dc05830accaedcc9e2af8f3b89234a21a4d4e5ff5e04fecbb2a7",
    "available": true,
-   "versionName": "4.23.3",
-   "versionCode": 42303,
+   "versionName": "4.23.2",
+   "versionCode": 42302,
    "url": "https://github.com/luizemsaopaulo/unitv-para-tv/releases/download/v4.23.3/UniTV.apk",
    "publishedAt": "2026-12-28T17:17:10Z",
    "size": 41329799,
@@ -191,6 +191,11 @@
    "v1.5",
    "v1.7",
    "v1.8"
+  ],
+  "luizemsaopaulo/unitv-para-tv": [
+   "download",
+   "v4.22.0",
+   "v4.23.2"
   ]
  },
  "apps": []
