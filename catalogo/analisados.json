@@ -254,17 +254,17 @@
   "versionCode": 2,
   "versionName": "2.0"
  },
- "961807843": {
+ "961815501": {
   "abis": [],
   "certs": [
    "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
   ],
   "icone": "",
-  "marca": "2|2026-12-29T00:39:37Z|86709",
+  "marca": "2|2026-12-29T00:41:36Z|86709",
   "maxSdk": 0,
   "minSdk": 21,
   "package": "br.luiz.launcher",
-  "sha256": "bc5c323dae31430be3728a1c9da4669baeabb111269bc057064c619d7bce0d18",
+  "sha256": "3d26c1e628025301868bb0846b846b4dc85f0bdcf06f76446c14a38d034df973",
   "size": 86709,
   "versionCode": 12,
   "versionName": "1.8.1-teste"
