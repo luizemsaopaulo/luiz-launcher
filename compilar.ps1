@@ -1,3 +1,4 @@
+﻿param([string]$Saida=(Join-Path $env:USERPROFILE 'Desktop\Luiz Launcher 1.8\Luiz Launcher 1.8.apk'))
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $jdk=Get-ChildItem "$env:LOCALAPPDATA\LuizLauncherTools" -Directory | Where-Object { Test-Path ($_.FullName+'\bin\javac.exe') } | Select-Object -First 1
@@ -13,16 +14,16 @@ New-Item -ItemType Directory -Force "$build\classes","$build\dex" | Out-Null
 function Check { if($LASTEXITCODE -ne 0){throw "Falha de compilacao ($LASTEXITCODE)"} }
 & "$bt\aapt2.exe" compile --dir res -o "$build\res.zip"; Check
 & "$bt\aapt2.exe" link -o "$build\base.apk" -I $jar --manifest AndroidManifest.xml "$build\res.zip"; Check
-& "$env:JAVA_HOME\bin\javac.exe" -encoding UTF-8 --release 8 -classpath $jar -d "$build\classes" src\MainActivity.java; Check
-$cls=@(Get-ChildItem "$build\classes" -Recurse -Filter '*.class' | ForEach-Object FullName)
-& "$bt\d8.bat" --lib $jar --min-api 21 --output "$build\dex" @cls; Check
+& "$env:JAVA_HOME\bin\javac.exe" -encoding UTF-8 --release 8 -classpath $jar -d "$build\classes" @(Get-ChildItem src -Filter *.java | ForEach-Object FullName); Check
+& "$env:JAVA_HOME\bin\jar.exe" cf "$build\classes.jar" -C "$build\classes" .; Check
+& "$bt\d8.bat" --lib $jar --min-api 21 --output "$build\dex" "$build\classes.jar"; Check
 Push-Location "$build\dex"
 & "$env:JAVA_HOME\bin\jar.exe" uf "$build\base.apk" classes.dex; Check
 Pop-Location
 & "$bt\zipalign.exe" -f 4 "$build\base.apk" "$build\aligned.apk"; Check
 $key="$env:USERPROFILE\.android\debug.keystore"
 if(!(Test-Path $key)){throw 'Chave debug nao encontrada'}
-$out=Join-Path $env:USERPROFILE 'Desktop\Luiz Launcher 1.7\Luiz Launcher 1.7.apk'
+$out=$Saida
 New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
 & "$bt\apksigner.bat" sign --ks $key --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out $out "$build\aligned.apk"; Check
 & "$bt\apksigner.bat" verify --verbose --print-certs $out; Check

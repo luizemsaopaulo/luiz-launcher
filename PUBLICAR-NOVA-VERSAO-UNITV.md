@@ -1,6 +1,8 @@
 # Como publicar uma nova versão do UniTV sem mexer no Luiz Launcher
 
-O Luiz Launcher 1.4 baixa o UniTV sempre deste endereço fixo:
+> **Desde a 1.8:** ao publicar a release, o GitHub atualiza o catálogo sozinho e a Central mostra a versão nova. As regras abaixo continuam valendo.
+
+O Luiz Launcher baixa o UniTV sempre deste endereço fixo:
 
     https://github.com/luizemsaopaulo/unitv-para-tv/releases/latest/download/UniTV.apk
 

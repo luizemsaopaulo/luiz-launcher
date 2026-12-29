@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.luiz.launcher" android:versionCode="10" android:versionName="1.7">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.luiz.launcher" android:versionCode="11" android:versionName="1.8">
  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="32"/>
  <!-- 1.4: internet usada somente quando o usuário pede o download do UniTV -->
  <uses-permission android:name="android.permission.INTERNET"/>
@@ -8,6 +8,7 @@
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
   <package android:name="com.global.unitviptv"/>
+  <package android:name="app.boxconnect.client"/>
   <package android:name="com.google.android.youtube.tv"/>
   <package android:name="com.google.android.youtube"/>
   <package android:name="com.amazon.firetv.youtube"/>
@@ -21,6 +22,8 @@
    <intent-filter android:priority="100"><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
   </activity>
+  <!-- 1.8: central de atualizações; só abre de dentro da Launcher -->
+  <activity android:name=".AtualizacoesActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"/>
   <!-- Só é acionado pelo instalador do Android ao terminar; não roda em segundo plano -->
   <receiver android:name=".MainActivity$InstallReceiver" android:exported="false"/>
  </application>
