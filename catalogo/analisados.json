@@ -148,5 +148,125 @@
   "size": 86632,
   "versionCode": 7,
   "versionName": "0.4.2"
+ },
+ "961655919": {
+  "abis": [],
+  "certs": [
+   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T00:04:06Z|8538",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.teste.superior",
+  "sha256": "45744a4b674d4e9d8f696f1409e67725e3f55ecc741eb70ff00c4983d5622703",
+  "size": 8538,
+  "versionCode": 2,
+  "versionName": "2.0"
+ },
+ "961655924": {
+  "abis": [],
+  "certs": [
+   "2fab0397faa42b4e68bc92e4d12df28f1647f442dbccc9e6402195f43cae4a14"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T00:04:06Z|8538",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.teste.falso",
+  "sha256": "999a8f121a5f20594bb139f14092e53315d9af021e77fb4a5986e33370836fdd",
+  "size": 8538,
+  "versionCode": 2,
+  "versionName": "2.0"
+ },
+ "961655925": {
+  "abis": [],
+  "certs": [
+   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T00:04:06Z|8538",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.teste.trocado",
+  "sha256": "1d46dbc8c767efbcb1f46983a6b3b405bf96cd3507115fda176bb64c57c80f7d",
+  "size": 8538,
+  "versionCode": 2,
+  "versionName": "2.0"
+ },
+ "961655926": {
+  "abis": [],
+  "certs": [
+   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T00:04:06Z|8538",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.teste.um",
+  "sha256": "16ab3547f749459dbcad18e9a2bbe8a192f39069099d4933fd4068cd5f8c262c",
+  "size": 8538,
+  "versionCode": 2,
+  "versionName": "2.0"
+ },
+ "961655949": {
+  "abis": [],
+  "certs": [
+   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T00:04:06Z|8538",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.teste.sha",
+  "sha256": "75bda4243624a8899c58f00fede4971baf0b0ed3b73371fb3efb5dfcfafc2021",
+  "size": 8538,
+  "versionCode": 2,
+  "versionName": "2.0"
+ },
+ "961655989": {
+  "abis": [],
+  "certs": [
+   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T00:04:07Z|8538",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.teste.futuro",
+  "sha256": "b110686e17225af92974074b41e38104203a5fccb342bd51dcb4895b0460de41",
+  "size": 8538,
+  "versionCode": 2,
+  "versionName": "2.0"
+ },
+ "961655992": {
+  "abis": [],
+  "certs": [
+   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T00:04:07Z|86709",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.launcher",
+  "sha256": "f5605d18207cf76b87a41ed431b4145fd6cb38a9f461d6a388b4957969514e26",
+  "size": 86709,
+  "versionCode": 12,
+  "versionName": "1.8.1-teste"
+ },
+ "961655993": {
+  "abis": [],
+  "certs": [
+   "af36e6928d8bafcd05fec0abdb56b8345f8e2388c10e7459d0a488b7842df690"
+  ],
+  "icone": "",
+  "marca": "2|2026-12-29T00:04:55Z|157294999",
+  "maxSdk": 0,
+  "minSdk": 21,
+  "package": "br.luiz.teste.grande",
+  "sha256": "ce5e19a35f4ce4b801f3503433f2885b32637998a3990f107881ab7221113552",
+  "size": 157294999,
+  "versionCode": 2,
+  "versionName": "2.0"
  }
 }
